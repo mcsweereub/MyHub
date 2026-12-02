@@ -21,15 +21,16 @@ MyHub.sln
 scripts/                 install.ps1, uninstall.ps1, make-icon.ps1 (regenerates the app icon)
 src/MyHub/
   App.xaml, MainWindow.xaml    startup, single instance, sidebar shell, global hotkey
-  Assets/                      app icon
+  Assets/                      app icon; claude/ holds the chat page and xterm.js (embedded in the exe)
   Themes/Styles.xaml           all control styles (colours come from ThemeService at runtime)
   Models/                      config, app entries, widget configs, themes, first-run defaults
   Services/                    config storage, theming, icons, launching, shortcuts, Start Menu scan, path safety
   Modules/                     hub modules: manifest validation, backend process host, manager
-  Interop/                     Win32 calls (DWM, hotkey, system stats, shell icons, colour dialog, job object)
+  Claude/                      Claude Code integration: finding claude.exe, the myhub MCP server and its stdio bridge
+  Interop/                     Win32 calls (DWM, hotkey, system stats, shell icons, colour dialog, job object, pseudo console)
   Controls/                    GridPackPanel (dashboard grid), WidgetHost (widget frame)
   Helpers/                     UI factory helpers, themed dialogs, converters
-  Views/Pages/                 Dashboard, Apps, Settings, ModuleView (embedded module UI)
+  Views/Pages/                 Dashboard, Apps, Settings, ModuleView (embedded module UI), ClaudeView (chat)
   Views/Dialogs/               Add widget, Add/edit app, Import from Start Menu
   Widgets/                     WidgetBase, WidgetRegistry and the built-in widgets
   Diagnostics/                 --selftest, --capture and --moduletest developer checks
@@ -44,12 +45,14 @@ src/MyHub/
 - Right-click an app to pin it to Quick Launch, open its file location, edit or remove it.
 - The sidebar lists your recently launched apps.
 
-**Dashboard widgets**: Clock, Quick Launch, Web Search, Calendar, Weather (Open-Meteo, no key needed),
-System Monitor, Notes, To-Do, Countdown. Drag a widget's top edge to move it. Use ⋯ to resize it
+**Dashboard widgets**: Clock, Quick Launch, Web Search, Calendar, Weather (Open-Meteo, no key needed; background photo of the location from Wikipedia, or your own picture),
+Exchange Rates (ECB daily rates via Frankfurter, no key needed: currency pairs such as NZD → GBP with a trend line, change over 1 week to 1 year, and a converter in the Large size),
+Speed Test (Cloudflare's public speed servers: a speedometer dial during the test, download, upload and latency,
+and a chart of every result over time; optional automatic tests and CSV export), System Monitor (CPU, memory and disk, each with the programs using the most), Notes, To-Do, Countdown. The dashboard keeps a fixed number of columns (Settings → General, default 5): resizing the window scales every widget instead of rearranging them. Downloaded data (forecasts, rates, photos) is cached in `%LOCALAPPDATA%\MyHub\widget-cache` so widgets show their last data immediately, even offline. Drag a widget's top edge to move it. Use ⋯ to resize it
 (1×1, 2×1, 1×2, 2×2, 3×1), rename it or remove it.
 
 **Themes**: 8 presets, every colour editable (with the Windows colour picker), corner roundness,
-card opacity, font, a background image, and saved custom themes. The title bar follows the theme.
+card opacity, font, a background image, an animated generated background (a slowly turning double helix that parts gently around the mouse; Settings → Appearance), and saved custom themes. The title bar follows the theme.
 
 **Hub modules**: your own programs with a web UI (for example TheInformantGUI) run *inside* MyHub.
 Click **Add module** in the sidebar (or Settings → Hub modules) and pick the project folder containing
@@ -57,6 +60,16 @@ its `manifest.json` (hub contract v1). MyHub shows the command it will run and a
 Opening the module starts its backend on a local port, waits for `/health`, then shows the UI in an
 embedded browser. Backends stop when MyHub closes, and are killed even if MyHub crashes.
 Supported backend kinds: `python-uv`, `dotnet`, `exe`. Only the iframe UI mode is supported.
+
+**Claude**: the Claude page (Ctrl+4) runs *your own* Claude Code, signed in with your Claude account (no API key),
+in a terminal styled as a chat card. Type in the terminal directly, or use the message box underneath (Enter sends,
+Shift+Enter adds a line, drop or attach files). Claude reaches MyHub through a `myhub` MCP server: it can list and
+read about your modules, call their local APIs (MyHub starts them and supplies their tokens), add a module (you
+approve it in a dialog), open pages and launch apps. **Import a bank statement to Finigan** attaches statements
+(CSV, OFX, PDF…) and asks Claude to show you the import preview before anything is written. Claude Code still asks
+your permission for each tool call. The session keeps running while you use other pages; ⟳ restarts it, + starts a
+new conversation. Settings → Claude sets the program, working folder (default `C:\Code`) and whether to continue the
+last conversation.
 
 **Windows integration**: Start Menu, desktop and start-with-Windows shortcuts (Settings page),
 a single running instance, and **Ctrl+Alt+H** to summon or hide MyHub from anywhere.
@@ -68,7 +81,7 @@ a single running instance, and **Ctrl+Alt+H** to summon or hide MyHub from anywh
 | Ctrl+Alt+H | Bring MyHub to the front / minimise it (works anywhere) |
 | Ctrl+F or Ctrl+K | Search apps |
 | Ctrl+N | Add an app |
-| Ctrl+1 / 2 / 3 | Dashboard / Apps / Settings |
+| Ctrl+1 / 2 / 3 / 4 | Dashboard / Apps / Settings / Claude |
 
 ## Security notes
 
@@ -87,6 +100,12 @@ a single running instance, and **Ctrl+Alt+H** to summon or hide MyHub from anywh
   The embedded browser can only navigate within the module's own origin (other links open in your browser),
   has no access to MyHub, and denies all permission requests (camera, location and so on). Restoring a
   backup clears module approvals.
+- **Claude stays local to you.** The `myhub` MCP server listens on a named pipe only your Windows account can open.
+  `MyHub.exe --mcp-bridge` (started by Claude Code) just relays to it. Module calls are limited to each module's
+  `/api/*` and `/health` routes on 127.0.0.1, adding a module always needs your approval in a dialog, and
+  the myhub tools only pass data on to your own local modules. Files you attach are read by Claude Code, so their
+  contents are part of your Claude conversation (processed by Anthropic, like anything else you share with Claude). The chat page is served
+  from inside the exe and can't navigate anywhere else.
 - **Developer switches** (`--selftest`, `--capture`, `MYHUB_DATA`) exist only in Debug builds, not in the installed exe.
 - Settings (including notes and to-dos) are stored as plain JSON in your profile, protected by normal
   Windows account permissions. Don't keep passwords in the Notes widget.

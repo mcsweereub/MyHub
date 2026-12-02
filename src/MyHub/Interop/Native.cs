@@ -145,4 +145,18 @@ internal static class Native
 
     [DllImport("gdi32.dll")]
     public static extern bool DeleteObject(IntPtr h);
-}
+
+    // Per-process CPU and I/O for the System Monitor (limited query rights: no access to process memory).
+    public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetProcessIoCounters(IntPtr process, out IO_COUNTERS counters);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CloseHandle(IntPtr handle);}

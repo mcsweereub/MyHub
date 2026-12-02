@@ -23,6 +23,15 @@ public partial class App : Application
         var args = e.Args;
         string? captureDir = null;
 
+        // Started by Claude Code as its "myhub" MCP server: relay stdin/stdout to the running MyHub.
+        if (args.Contains("--mcp-bridge"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            int code = await Claude.McpBridge.RunAsync();
+            Shutdown(code);
+            return;
+        }
+
 #if DEBUG
         // Developer checks; compiled out of the installed (Release) build.
         if (args.Contains("--selftest"))
@@ -57,6 +66,10 @@ public partial class App : Application
 
         ConfigService.Load();
         ThemeService.Apply(ConfigService.Current.Theme);
+        // Signing out or shutting down can end the process without a normal close: save first,
+        // including any edit still waiting in the save-soon timer (notes, converter amount).
+        SessionEnding += (_, _) => { if (ConfigService.IsLoaded) ConfigService.Save(); };
+        if (captureDir == null) Claude.HubMcpServer.Start();
 
         var window = new MainWindow();
         MainWindow = window;

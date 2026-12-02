@@ -23,9 +23,12 @@ public partial class DashboardView : UserControl
     {
         DisposeWidgets();
         Board.Children.Clear();
+        ApplyColumns();
         foreach (var cfg in ConfigService.Current.Widgets.ToList()) AddHost(cfg);
         UpdateEmpty();
     }
+
+    public void ApplyColumns() => Board.Columns = ConfigService.Current.DashboardColumns;
 
     public void DisposeWidgets()
     {
@@ -86,6 +89,7 @@ public partial class DashboardView : UserControl
                 "The widget and anything saved in it will be removed from your dashboard.", "Remove"))
             return;
         host.Widget.Dispose();
+        host.Widget.DeleteCache();
         Board.Children.Remove(host);
         ConfigService.Current.Widgets.Remove(host.Config);
         ConfigService.Save();

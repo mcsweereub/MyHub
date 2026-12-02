@@ -12,6 +12,8 @@ public static class WidgetRegistry
         new WidgetInfo("search", "Web Search", "", "Search the web straight from the dashboard.", "Wide", () => new SearchWidget()),
         new WidgetInfo("calendar", "Calendar", "", "This month at a glance.", "Large", () => new CalendarWidget()),
         new WidgetInfo("weather", "Weather", "", "Current conditions and forecast.", "Small", () => new WeatherWidget()),
+        new WidgetInfo("currency", "Exchange Rates", "\uE8C7", "Currency pairs like NZD → GBP with a trend line and converter.", "Wide", () => new CurrencyWidget()),
+        new WidgetInfo("speedtest", "Speed Test", "\uEC05", "Internet download, upload and latency, with history.", "Wide", () => new SpeedTestWidget()),
         new WidgetInfo("system", "System Monitor", "", "CPU, memory and disk usage.", "Small", () => new SystemWidget()),
         new WidgetInfo("notes", "Notes", "", "A scratchpad that saves as you type.", "Tall", () => new NotesWidget()),
         new WidgetInfo("todo", "To-Do", "", "A simple checklist.", "Tall", () => new TodoWidget()),

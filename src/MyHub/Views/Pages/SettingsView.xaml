@@ -61,6 +61,18 @@
                         <TextBlock x:Name="BgOpacityValue" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource SubTextBrush}"/>
                         <Slider x:Name="BgOpacitySlider" Minimum="0.05" Maximum="1" ValueChanged="BgOpacitySlider_ValueChanged" MaxWidth="420"/>
                     </DockPanel>
+                    <DockPanel Margin="0,16,0,6">
+                        <TextBlock Text="Animated background" Width="190" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                        <StackPanel>
+                            <WrapPanel x:Name="EffectPanel"/>
+                            <TextBlock Text="A generated, slowly moving pattern behind the app. It parts gently around your mouse." FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel x:Name="EffectStrengthRow" Margin="0,6,0,0">
+                        <TextBlock Text="Effect strength" Width="190" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="EffectValue" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource SubTextBrush}"/>
+                        <Slider x:Name="EffectSlider" Minimum="0.1" Maximum="1" ValueChanged="EffectSlider_ValueChanged" MaxWidth="420"/>
+                    </DockPanel>
                 </StackPanel>
             </Border>
 
@@ -75,6 +87,13 @@
                     <DockPanel Margin="0,0,0,8">
                         <TextBlock Text="Open on" Width="190" VerticalAlignment="Center" Margin="0,0,0,8"/>
                         <WrapPanel x:Name="StartPagePanel"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Dashboard columns" Width="190" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                        <StackPanel>
+                            <WrapPanel x:Name="ColumnsPanel"/>
+                            <TextBlock Text="Your layout stays the same at any window size; widgets scale to fit." FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
+                        </StackPanel>
                     </DockPanel>
                     <CheckBox x:Name="MinimizeBox" Content="Minimise MyHub after launching an app" Click="MinimizeBox_Click"/>
                     <CheckBox x:Name="HotkeyBox" Content="Bring MyHub to the front with Ctrl + Alt + H" Click="HotkeyBox_Click"/>
@@ -112,6 +131,33 @@
                                Text="Modules are your own programs with a web interface, shown inside MyHub. MyHub starts each one's backend when you open it and stops it when MyHub closes. A module is a project folder containing a manifest.json (hub contract v1)."/>
                     <StackPanel x:Name="ModulesList"/>
                     <Button Content="Add module…" HorizontalAlignment="Left" Margin="0,6,0,0" Click="AddModule_Click"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Claude -->
+            <TextBlock Text="Claude" Style="{StaticResource SectionHeader}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource SubTextBrush}" Margin="0,0,0,14"
+                               Text="The Claude page runs your own Claude Code, signed in with your Claude account (no API key). It can use your hub modules through MyHub's tools and asks before changing anything."/>
+                    <DockPanel Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Choose…" Margin="8,0,0,0" Click="ClaudeExe_Click"/>
+                            <Button x:Name="ClaudeExeReset" Content="Detect" Margin="8,0,0,0" Click="ClaudeExeReset_Click"/>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Claude Code program"/>
+                            <TextBlock x:Name="ClaudeExeStatus" FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <Button DockPanel.Dock="Right" Content="Choose…" Margin="8,0,0,0" VerticalAlignment="Center" Click="ClaudeFolder_Click"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Working folder"/>
+                            <TextBlock x:Name="ClaudeFolderStatus" FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <CheckBox x:Name="ClaudeContinueBox" Content="Carry on the last conversation when the chat starts" Click="ClaudeContinueBox_Click"/>
                 </StackPanel>
             </Border>
 

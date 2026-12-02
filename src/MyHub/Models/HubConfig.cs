@@ -11,10 +11,13 @@ public class HubConfig
     public List<AppEntry> Apps { get; set; } = new();
     public List<WidgetConfig> Widgets { get; set; } = new();
     public List<ModuleEntry> Modules { get; set; } = new();
+    public ClaudeSettings Claude { get; set; } = new();
 
     public bool MinimizeOnLaunch { get; set; }
     public bool HotkeyEnabled { get; set; } = true;
     public string StartPage { get; set; } = "Dashboard";
+    /// <summary>Dashboard grid width in cells; widgets scale with the window instead of reflowing.</summary>
+    public int DashboardColumns { get; set; } = 5;
 
     public double WindowWidth { get; set; } = 1280;
     public double WindowHeight { get; set; } = 820;
@@ -64,4 +67,16 @@ public class WidgetConfig
     public string Type { get; set; } = "";
     public string Size { get; set; } = "Small";
     public Dictionary<string, string> Settings { get; set; } = new();
+}
+
+
+/// <summary>The built-in Claude Code chat (runs your own Claude Code login; no API key).</summary>
+public class ClaudeSettings
+{
+    /// <summary>claude.exe to run; empty = find it automatically.</summary>
+    public string ExePath { get; set; } = "";
+    /// <summary>Folder the chat starts in (Claude reads its CLAUDE.md); empty = C:\Code.</summary>
+    public string WorkingFolder { get; set; } = "";
+    /// <summary>Continue the previous conversation when the chat starts.</summary>
+    public bool ContinueLast { get; set; } = true;
 }

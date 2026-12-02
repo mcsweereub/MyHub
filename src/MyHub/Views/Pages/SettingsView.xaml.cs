@@ -52,8 +52,55 @@ public partial class SettingsView : UserControl
         BuildFonts();
         BuildStartPage();
         LoadValues();
-        IsVisibleChanged += (_, _) => { if (IsVisible) { RefreshShortcutStatus(); BuildModulesList(); } };
+        IsVisibleChanged += (_, _) => { if (IsVisible) { RefreshShortcutStatus(); BuildModulesList(); RefreshClaude(); } };
         ModuleManager.ModulesChanged += BuildModulesList;
+    }
+
+    // ---------------- Claude ----------------
+
+    void RefreshClaude()
+    {
+        var c = ConfigService.Current.Claude;
+        var exe = Claude.ClaudeCode.FindExe();
+        bool custom = !string.IsNullOrWhiteSpace(c.ExePath);
+        ClaudeExeStatus.Text = exe == null
+            ? "Not found. Install Claude Code or choose claude.exe."
+            : (custom ? "Chosen: " : "Found: ") + exe;
+        ClaudeExeStatus.ToolTip = exe;
+        ClaudeExeReset.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        ClaudeFolderStatus.Text = Claude.ClaudeCode.WorkingFolder + "  (changes apply to new chats)";
+        ClaudeContinueBox.IsChecked = c.ContinueLast;
+    }
+
+    void ClaudeExe_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "Choose the Claude Code program", Filter = "Claude Code (claude.exe; claude.cmd)|claude.exe;claude.cmd|Programs|*.exe;*.cmd" };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        ConfigService.Current.Claude.ExePath = dlg.FileName;
+        ConfigService.Save();
+        RefreshClaude();
+    }
+
+    void ClaudeExeReset_Click(object sender, RoutedEventArgs e)
+    {
+        ConfigService.Current.Claude.ExePath = "";
+        ConfigService.Save();
+        RefreshClaude();
+    }
+
+    void ClaudeFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "Folder Claude Code works in", InitialDirectory = Claude.ClaudeCode.WorkingFolder };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        ConfigService.Current.Claude.WorkingFolder = dlg.FolderName;
+        ConfigService.Save();
+        RefreshClaude();
+    }
+
+    void ClaudeContinueBox_Click(object sender, RoutedEventArgs e)
+    {
+        ConfigService.Current.Claude.ContinueLast = ClaudeContinueBox.IsChecked == true;
+        ConfigService.Save();
     }
 
     // ---------------- building ----------------
@@ -128,6 +175,28 @@ public partial class SettingsView : UserControl
             };
             FontPanel.Children.Add(rb);
         }
+        foreach (var (key, label) in new[] { ("none", "None"), ("helix", "Double helix") })
+        {
+            var mode = key;
+            var rb = new RadioButton { Content = label, GroupName = "BgEffect", Tag = key };
+            rb.Styled("ChipButton");
+            rb.Checked += (_, _) =>
+            {
+                if (_loading) return;
+                T.BackgroundEffect = mode;
+                EffectStrengthRow.IsEnabled = mode != "none";
+                ApplyTheme();
+            };
+            EffectPanel.Children.Add(rb);
+        }
+    }
+
+    void EffectSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || EffectValue == null) return;
+        T.BackgroundEffectStrength = Math.Round(e.NewValue, 2);
+        EffectValue.Text = $"{T.BackgroundEffectStrength:P0}";
+        ApplyTheme();
     }
 
     void BuildStartPage()
@@ -144,6 +213,20 @@ public partial class SettingsView : UserControl
                 ConfigService.Save();
             };
             StartPagePanel.Children.Add(rb);
+        }
+        for (int n = 3; n <= 8; n++)
+        {
+            int cols = n;
+            var rb = new RadioButton { Content = n.ToString(), GroupName = "DashCols", Tag = n, MinWidth = 44 };
+            rb.Styled("ChipButton");
+            rb.Checked += (_, _) =>
+            {
+                if (_loading) return;
+                ConfigService.Current.DashboardColumns = cols;
+                ConfigService.Save();
+                (Window.GetWindow(this) as MainWindow)?.Dashboard.ApplyColumns();
+            };
+            ColumnsPanel.Children.Add(rb);
         }
     }
 
@@ -239,12 +322,19 @@ public partial class SettingsView : UserControl
             SurfaceValue.Text = $"{T.SurfaceOpacity:P0}";
             BgOpacitySlider.Value = T.BackgroundImageOpacity;
             BgOpacityValue.Text = $"{T.BackgroundImageOpacity:P0}";
+            EffectSlider.Value = T.BackgroundEffectStrength;
+            EffectValue.Text = $"{T.BackgroundEffectStrength:P0}";
+            foreach (RadioButton rb in EffectPanel.Children)
+                rb.IsChecked = (rb.Tag as string) == (T.BackgroundEffect ?? "none");
+            EffectStrengthRow.IsEnabled = T.BackgroundEffect == "helix";
             BgName.Text = string.IsNullOrEmpty(T.BackgroundImage) ? "None" : Path.GetFileName(T.BackgroundImage);
 
             foreach (RadioButton rb in FontPanel.Children)
                 rb.IsChecked = string.Equals(rb.Content as string, T.FontFamily, StringComparison.OrdinalIgnoreCase);
             foreach (RadioButton rb in StartPagePanel.Children)
                 rb.IsChecked = (rb.Tag as string) == c.StartPage;
+            foreach (RadioButton rb in ColumnsPanel.Children)
+                rb.IsChecked = (int)rb.Tag == c.DashboardColumns;
 
             NameBox.Text = c.DisplayName;
             MinimizeBox.IsChecked = c.MinimizeOnLaunch;

@@ -1,15 +1,18 @@
 using System.Globalization;
+using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MyHub.Helpers;
+using MyHub.Services;
 
 namespace MyHub.Widgets;
 
-/// <summary>Weather from Open-Meteo (free, no API key).</summary>
+/// <summary>Weather from Open-Meteo (free, no API key), over a photo of the place from Wikipedia.</summary>
 public class WeatherWidget : WidgetBase
 {
     static readonly HttpClient Http = new()
@@ -32,12 +35,124 @@ public class WeatherWidget : WidgetBase
 
     bool HasLocation => Location != null;
 
+    static readonly HttpClient Wiki = CreateWikiClient();
+
+    static HttpClient CreateWikiClient()
+    {
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 4 * 1024 * 1024 };
+        // Wikimedia asks API clients for a descriptive user agent (generic: no personal details).
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("MyHub/1.0 (personal desktop dashboard)");
+        return c;
+    }
+
+    /// <summary>Background: "auto" (photo of the location), "custom" (your own image) or "none".</summary>
+    string PhotoMode => Get("photo", "auto") is "custom" or "none" ? Get("photo") : "auto";
+
     public override void Initialize()
     {
         _timer.Tick += async (_, _) => await RefreshAsync();
         _timer.Start();
-        if (HasLocation) _ = RefreshAsync();
-        else ShowMessage("Where are you?", "Set location", SetLocation);
+        if (!HasLocation) { ShowMessage("Where are you?", "Set location", SetLocation); return; }
+
+        // Show the last forecast straight away (also when offline), then refresh.
+        if (ReadCache() is { } cached)
+        {
+            try { _data = JsonDocument.Parse(cached); Render(); } catch { _data = null; }
+        }
+        _ = LoadPhotoAsync();
+        _ = RefreshAsync();
+    }
+
+    // ------------------------------------------------------------ background photo
+
+    async Task LoadPhotoAsync()
+    {
+        try
+        {
+            switch (PhotoMode)
+            {
+                case "none":
+                    SetCardImage(null);
+                    return;
+                case "custom":
+                    var path = Get("photoPath");
+                    SetCardImage(File.Exists(path) && !PathSafety.IsRemote(path) ? Decode(await File.ReadAllBytesAsync(path)) : null);
+                    return;
+            }
+
+            var place = Get("place");
+            if (place.Length == 0) return;
+            var cache = CachePath("photo.jpg");
+            if (cache != null && File.Exists(cache) && Get("photoFor") == place)
+            {
+                SetCardImage(Decode(await File.ReadAllBytesAsync(cache)));
+                return;
+            }
+
+            var bytes = await FindPlacePhotoAsync();
+            if (bytes == null) { SetCardImage(null); return; }
+            if (cache != null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+                await File.WriteAllBytesAsync(cache, bytes);
+                Set("photoFor", place);
+            }
+            SetCardImage(Decode(bytes));
+        }
+        catch { /* no photo is fine; the card just keeps its normal background */ }
+    }
+
+    /// <summary>Lead photo of the place's Wikipedia article, skipping flags, maps and crests.</summary>
+    async Task<byte[]?> FindPlacePhotoAsync()
+    {
+        string name = Get("place").Split(',')[0].Trim();
+        var titles = new List<string> { name };
+        if (Get("admin1") is { Length: > 0 } a) titles.Add($"{name}, {a}");
+        if (Get("country") is { Length: > 0 } c) titles.Add($"{name}, {c}");
+
+        foreach (var title in titles.Distinct())
+        {
+            using var resp = await Wiki.GetAsync("https://en.wikipedia.org/api/rest_v1/page/summary/" + Uri.EscapeDataString(title.Replace(' ', '_')));
+            if (!resp.IsSuccessStatusCode) continue;
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            var root = doc.RootElement;
+            if (root.TryGetProperty("type", out var type) && type.GetString() == "disambiguation") continue;
+            if (!root.TryGetProperty("thumbnail", out var thumb) || thumb.GetProperty("source").GetString() is not { } src) continue;
+            var lower = Uri.UnescapeDataString(src).ToLowerInvariant();
+            if (new[] { "flag", "coat_of_arms", "coat of arms", "seal_of", "locator", "_map", "map_", ".svg", "logo" }.Any(lower.Contains)) continue;
+            if (!Uri.TryCreate(src, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !uri.Host.EndsWith(".wikimedia.org", StringComparison.OrdinalIgnoreCase)) continue;
+
+            // Ask for a larger rendition than the 330px thumbnail; fall back to the thumbnail itself.
+            foreach (var url in new[] { System.Text.RegularExpressions.Regex.Replace(src, @"/\d+px-", "/960px-"), src })
+            {
+                using var img = await Wiki.GetAsync(url);
+                if (img.IsSuccessStatusCode && img.Content.Headers.ContentType?.MediaType?.StartsWith("image/") == true)
+                    return await img.Content.ReadAsByteArrayAsync();
+            }
+        }
+        return null;
+    }
+
+    static BitmapImage Decode(byte[] bytes)
+    {
+        var bmp = new BitmapImage();
+        bmp.BeginInit();
+        bmp.CacheOption = BitmapCacheOption.OnLoad;
+        bmp.DecodePixelWidth = 960;
+        bmp.StreamSource = new MemoryStream(bytes);
+        bmp.EndInit();
+        bmp.Freeze();
+        return bmp;
+    }
+
+    void ChooseCustomPhoto()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.bmp;*.webp" };
+        if (dlg.ShowDialog(Owner) != true) return;
+        if (PathSafety.IsRemote(dlg.FileName)) { HubDialog.Alert(Owner, "Background", "Pick an image on this PC rather than a network share."); return; }
+        Config.Settings["photoPath"] = dlg.FileName;
+        Set("photo", "custom");
+        _ = LoadPhotoAsync();
     }
 
     void ShowMessage(string text, string? button = null, Action? action = null)
@@ -75,9 +190,12 @@ public class WeatherWidget : WidgetBase
             string name = r.GetProperty("name").GetString() ?? city;
             if (r.TryGetProperty("country_code", out var cc)) name += ", " + cc.GetString();
             Config.Settings["place"] = name;
+            Config.Settings["admin1"] = r.TryGetProperty("admin1", out var a1) ? a1.GetString() ?? "" : "";
+            Config.Settings["country"] = r.TryGetProperty("country", out var co) ? co.GetString() ?? "" : "";
             Config.Settings["lat"] = r.GetProperty("latitude").GetDouble().ToString(CultureInfo.InvariantCulture);
             Set("lon", r.GetProperty("longitude").GetDouble().ToString(CultureInfo.InvariantCulture));
             await RefreshAsync();
+            _ = LoadPhotoAsync();
         }
         catch (Exception ex)
         {
@@ -98,6 +216,7 @@ public class WeatherWidget : WidgetBase
             var json = await Http.GetStringAsync(url);
             _data?.Dispose();
             _data = JsonDocument.Parse(json);
+            WriteCache(json);
             Render();
         }
         catch (Exception ex)
@@ -198,6 +317,11 @@ public class WeatherWidget : WidgetBase
         yield return Ui.Item("Set location…", SetLocation);
         yield return Ui.Item("Refresh now", () => _ = RefreshAsync());
         yield return Ui.Item("Use Fahrenheit", () => { SetBool("fahrenheit", !Fahrenheit); _ = RefreshAsync(); }, Fahrenheit);
+        var bg = new MenuItem { Header = "Background" };
+        bg.Items.Add(Ui.Item("Photo of my location", () => { Set("photo", "auto"); _ = LoadPhotoAsync(); }, PhotoMode == "auto"));
+        bg.Items.Add(Ui.Item("My own picture…", ChooseCustomPhoto, PhotoMode == "custom"));
+        bg.Items.Add(Ui.Item("None", () => { Set("photo", "none"); SetCardImage(null); }, PhotoMode == "none"));
+        yield return bg;
     }
 
     public override void Dispose()

@@ -53,27 +53,33 @@ public static class ModuleManager
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Choose a module folder (it must contain manifest.json)" };
         if (dlg.ShowDialog(owner) != true) return null;
+        var (entry, error) = AddFromFolder(owner, dlg.FolderName);
+        if (error != null) HubDialog.Alert(owner, "That folder can't be used as a module", error);
+        return entry;
+    }
 
+    /// <summary>
+    /// Validates a module folder and asks the user to approve it (always a dialog: nothing is added
+    /// without the user's say-so, including when Claude asks). Returns the entry, or why not.
+    /// </summary>
+    public static (ModuleEntry? Entry, string? Error) AddFromFolder(Window? owner, string folder)
+    {
         ModuleManifest m;
-        try { m = ModuleManifest.Load(dlg.FolderName); }
+        try { m = ModuleManifest.Load(folder); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            HubDialog.Alert(owner, "That folder can't be used as a module", ex.Message);
-            return null;
+            return (null, ex.Message);
         }
 
         if (ConfigService.Current.Modules.Any(e => e.Id == m.Id))
-        {
-            HubDialog.Alert(owner, "Already added", $"A module with the id \"{m.Id}\" is already in MyHub.");
-            return null;
-        }
-        if (!Approve(owner, m, changed: false)) return null;
+            return (null, $"A module with the id \"{m.Id}\" is already in MyHub.");
+        if (!Approve(owner, m, changed: false)) return (null, "You chose not to add it.");
 
         var entry = new ModuleEntry { Id = m.Id, Name = m.Name, Icon = m.Icon, Folder = m.ModuleFolder, ApprovedHash = m.Hash };
         ConfigService.Current.Modules.Add(entry);
         ConfigService.Save();
         ModulesChanged?.Invoke();
-        return entry;
+        return (entry, null);
     }
 
     public static void Remove(ModuleEntry entry)

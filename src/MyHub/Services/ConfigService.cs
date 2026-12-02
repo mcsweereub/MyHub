@@ -69,6 +69,8 @@ public static class ConfigService
         cfg.Widgets ??= new();
         cfg.CustomThemes ??= new();
         cfg.Modules ??= new();
+        cfg.Claude ??= new();
+        cfg.DashboardColumns = Math.Clamp(cfg.DashboardColumns, 2, 10);
         foreach (var w in cfg.Widgets) w.Settings ??= new();
         return cfg;
     }

@@ -21,4 +21,9 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The chat page and xterm.js, served to the embedded browser from inside the exe. -->
+    <EmbeddedResource Include="Assets\claude\*.html;Assets\claude\*.js;Assets\claude\*.css" LogicalName="claude/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

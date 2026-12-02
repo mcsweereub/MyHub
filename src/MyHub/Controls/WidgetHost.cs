@@ -11,8 +11,17 @@ using MyHub.Widgets;
 namespace MyHub.Controls;
 
 /// <summary>The card frame around a widget: header, options menu, resizing and drag-to-reorder.</summary>
-public class WidgetHost : Border
+public class WidgetHost : Border, IScalable
 {
+    readonly ScaleTransform _scale = new(1, 1);
+
+    /// <summary>Scales header and widget together so the widget lays out at its design size.</summary>
+    public void SetScale(double scale)
+    {
+        if (Math.Abs(_scale.ScaleX - scale) < 0.001) return;
+        _scale.ScaleX = _scale.ScaleY = scale;
+    }
+
     public WidgetConfig Config { get; }
     public WidgetInfo Info { get; }
     public WidgetBase Widget { get; }
@@ -74,7 +83,16 @@ public class WidgetHost : Border
         grid.Children.Add(header);
         var content = new Border { Padding = new Thickness(16, 2, 16, 16), Child = widget };
         Grid.SetRow(content, 1);
+        if (!widget.ShowTitle)
+        {
+            // No title: the widget gets the whole card (the header strip only overlays it for drag and ⋯).
+            Grid.SetRow(content, 0);
+            Grid.SetRowSpan(content, 2);
+            content.Padding = new Thickness(18, 14, 18, 14);
+            Panel.SetZIndex(header, 1);
+        }
         grid.Children.Add(content);
+        grid.LayoutTransform = _scale;
         Child = grid;
 
         MouseEnter += (_, _) => _menuBtn.Opacity = 1;
@@ -90,6 +108,34 @@ public class WidgetHost : Border
         Drop += OnDrop;
 
         ApplySpan();
+        widget.CardImageChanged += ApplyCardImage;
+        ApplyCardImage();
+    }
+
+    /// <summary>Shows the widget's picture across the whole card, darkened toward the bottom, with light text.</summary>
+    void ApplyCardImage()
+    {
+        if (Widget.CardImage is not { } img)
+        {
+            SetResourceReference(BackgroundProperty, "SurfaceBrush");
+            Resources.Remove("TextBrush");
+            Resources.Remove("SubTextBrush");
+            return;
+        }
+        double w = Math.Max(1, img.Width), h = Math.Max(1, img.Height);
+        var box = new Rect(0, 0, w, h);
+        var scrim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        scrim.GradientStops.Add(new GradientStop(Color.FromArgb(0x70, 0, 0, 0), 0));
+        scrim.GradientStops.Add(new GradientStop(Color.FromArgb(0x50, 0, 0, 0), 0.45));
+        scrim.GradientStops.Add(new GradientStop(Color.FromArgb(0xB0, 0, 0, 0), 1));
+        var drawing = new DrawingGroup();
+        drawing.Children.Add(new ImageDrawing(img, box));
+        drawing.Children.Add(new GeometryDrawing(scrim, null, new RectangleGeometry(box)));
+        var brush = new DrawingBrush(drawing) { Stretch = Stretch.UniformToFill };
+        brush.Freeze();
+        Background = brush;
+        Resources["TextBrush"] = Brushes.White;
+        Resources["SubTextBrush"] = new SolidColorBrush(Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF));
     }
 
     string TitleText => Config.Settings.TryGetValue("_title", out var t) && !string.IsNullOrWhiteSpace(t) ? t : Info.Title;

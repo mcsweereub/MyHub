@@ -79,6 +79,8 @@ public static class ThemeService
         var img = LoadImage(t.BackgroundImage);
         if (img != null) r["BgImage"] = img; else r.Remove("BgImage");
         r["BgImageOpacity"] = Math.Clamp(t.BackgroundImageOpacity, 0, 1);
+        r["BgEffect"] = t.BackgroundEffect is "helix" ? "helix" : "none";
+        r["BgEffectStrength"] = Math.Clamp(t.BackgroundEffectStrength, 0.1, 1);
 
         foreach (Window w in Application.Current.Windows) ApplyChrome(w);
         ThemeChanged?.Invoke();

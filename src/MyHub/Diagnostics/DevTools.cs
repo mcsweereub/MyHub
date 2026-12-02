@@ -196,6 +196,16 @@ public static class DevTools
         File.WriteAllText(Path.Combine(dir, "selftest.txt"), sb.ToString());
     }
 
+    static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (c is T t) yield return t;
+            foreach (var x in FindAll<T>(c)) yield return x;
+        }
+    }
+
     public static async void Capture(MainWindow w, string dir)
     {
         Directory.CreateDirectory(dir);
@@ -205,6 +215,34 @@ public static class DevTools
             w.Navigate(page);
             await Task.Delay(900);
             Render(w, Path.Combine(dir, page + ".png"));
+        }
+
+        // Animated background, with and without a (simulated) mouse passing through it.
+        if (ConfigService.Current.Theme.BackgroundEffect == "helix" && FindAll<Controls.HelixBackground>(w).FirstOrDefault() is { } helix)
+        {
+            w.Navigate("Dashboard");
+            await Task.Delay(1500);
+            Render(w, Path.Combine(dir, "Helix.png"));
+            RenderElement(helix, Path.Combine(dir, "Helix-layer.png"));
+            helix.TestMouse = new Point(helix.ActualWidth * 0.55, helix.ActualHeight * 0.52);
+            await Task.Delay(700);
+            RenderElement(helix, Path.Combine(dir, "Helix-layer-mouse.png"));
+            helix.TestMouse = null;
+        }
+
+        // The same layout at other window sizes: it should scale, not reflow.
+        if (w.WindowState == WindowState.Normal)
+        {
+            double ow = w.Width, oh = w.Height;
+            w.Navigate("Dashboard");
+            foreach (var (name, cw, ch) in new[] { ("big", 1720.0, 1040.0), ("small", 1020.0, 760.0) })
+            {
+                w.Width = cw; w.Height = ch;
+                await Task.Delay(1200);
+                Render(w, Path.Combine(dir, $"Dashboard-{name}.png"));
+            }
+            w.Width = ow; w.Height = oh;
+            await Task.Delay(600);
         }
 
         var original = ConfigService.Current.Theme.Clone();
@@ -234,6 +272,21 @@ public static class DevTools
         Render(import, Path.Combine(dir, "Import.png"));
         import.Close();
 
+        // A real internet speed test on the dashboard (uses ~100+ MB of data, so opt-in).
+        if (Environment.GetEnvironmentVariable("MYHUB_TEST_SPEED") == "1")
+        {
+            w.Navigate("Dashboard");
+            await Task.Delay(900);
+            var speed = FindAll<Widgets.SpeedTestWidget>(w).ToList();
+            // One test at a time, or they would compete for bandwidth.
+            var runs = speed.Where(s => s.Config.Size == "Large").Take(1).Select(s => s.TestRunAsync()).ToList();
+            await Task.Delay(6000);
+            Render(w, Path.Combine(dir, "Speed-live.png"));
+            await Task.WhenAll(runs);
+            await Task.Delay(500);
+            Render(w, Path.Combine(dir, "Speed-done.png"));
+        }
+
         // A real hub module, captured from the screen because WebView2 content isn't in WPF's visual tree.
         if (Environment.GetEnvironmentVariable("MYHUB_TEST_MODULE") is { Length: > 0 } moduleFolder)
         {
@@ -254,6 +307,25 @@ public static class DevTools
         }
 
         Application.Current.Shutdown();
+    }
+
+    /// <summary>One element on its own, over the theme background colour.</summary>
+    static void RenderElement(FrameworkElement el, string file)
+    {
+        var dpi = VisualTreeHelper.GetDpi(el);
+        int pw = (int)(el.ActualWidth * dpi.DpiScaleX), ph = (int)(el.ActualHeight * dpi.DpiScaleY);
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle((Brush)Application.Current.FindResource("BgBrush"), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            dc.DrawRectangle(new VisualBrush(el), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+        }
+        var rtb = new RenderTargetBitmap(pw, ph, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(rtb));
+        using var fs = File.Create(file);
+        enc.Save(fs);
     }
 
     static void Render(Window w, string file)

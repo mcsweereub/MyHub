@@ -16,6 +16,9 @@ public class ThemeSettings
     public string FontFamily { get; set; } = "Segoe UI";
     public string? BackgroundImage { get; set; }
     public double BackgroundImageOpacity { get; set; } = 0.35;
+    /// <summary>Animated generated background: "none" or "helix".</summary>
+    public string BackgroundEffect { get; set; } = "none";
+    public double BackgroundEffectStrength { get; set; } = 0.6;
 
     public ThemeSettings Clone() => (ThemeSettings)MemberwiseClone();
 

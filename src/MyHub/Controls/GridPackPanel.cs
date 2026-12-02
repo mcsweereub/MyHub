@@ -3,12 +3,34 @@ using System.Windows.Controls;
 
 namespace MyHub.Controls;
 
+/// <summary>Children that draw themselves at a design size and are scaled to the actual cell size.</summary>
+public interface IScalable
+{
+    void SetScale(double scale);
+}
+
 /// <summary>
 /// Lays children out on a square grid, each spanning ColSpan x RowSpan cells, packing them into
-/// the first free slot (like a phone home screen). Cell size stretches to fill the available width.
+/// the first free slot (like a phone home screen).
+/// With <see cref="Columns"/> set, the arrangement stays fixed and cells grow or shrink with the
+/// width; <see cref="IScalable"/> children are scaled to match, so every widget keeps its layout at
+/// any window size. Only when cells would get too small to read does it drop columns and reflow.
 /// </summary>
 public class GridPackPanel : Panel
 {
+    /// <summary>Cell size widgets are designed at; scale 1.0.</summary>
+    public const double DesignUnit = 180;
+
+    public static readonly DependencyProperty ColumnsProperty = DependencyProperty.Register(
+        nameof(Columns), typeof(int), typeof(GridPackPanel), new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    /// <summary>Fixed column count; 0 = as many MinUnit-wide columns as fit (reflowing).</summary>
+    public int Columns { get => (int)GetValue(ColumnsProperty); set => SetValue(ColumnsProperty, value); }
+
+    /// <summary>Smallest scale before columns are dropped (fixed-columns mode).</summary>
+    public double MinScale { get; set; } = 0.72;
+    public double MaxScale { get; set; } = 2.2;
+
     public static readonly DependencyProperty ColSpanProperty = DependencyProperty.RegisterAttached(
         "ColSpan", typeof(int), typeof(GridPackPanel),
         new FrameworkPropertyMetadata(1, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
@@ -30,8 +52,17 @@ public class GridPackPanel : Panel
     protected override Size MeasureOverride(Size available)
     {
         double width = double.IsInfinity(available.Width) ? (MinUnit + Gap) * 5 - Gap : available.Width;
-        int cols = Math.Max(1, (int)Math.Floor((width + Gap) / (MinUnit + Gap)));
+        int cols;
+        if (Columns > 0)
+        {
+            cols = Columns;
+            // Too narrow to show this many columns legibly: drop columns (reflow) rather than shrink further.
+            while (cols > 1 && (width - (cols - 1) * Gap) / cols < DesignUnit * MinScale) cols--;
+        }
+        else cols = Math.Max(1, (int)Math.Floor((width + Gap) / (MinUnit + Gap)));
         double unit = Math.Max(60, (width - (cols - 1) * Gap) / cols);
+        if (Columns > 0) unit = Math.Min(unit, DesignUnit * MaxScale);
+        double scale = Columns > 0 ? unit / DesignUnit : 1;
 
         var occupied = new List<bool[]>();
         _rects.Clear();
@@ -51,6 +82,7 @@ public class GridPackPanel : Panel
 
             var rect = new Rect(c * (unit + Gap), r * (unit + Gap),
                                 cs * unit + (cs - 1) * Gap, rs * unit + (rs - 1) * Gap);
+            if (child is IScalable s) s.SetScale(scale);
             child.Measure(rect.Size);
             _rects.Add(rect);
             rows = Math.Max(rows, r + rs);

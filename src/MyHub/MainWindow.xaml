@@ -1,6 +1,7 @@
 <Window x:Class="MyHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctl="clr-namespace:MyHub.Controls"
         Title="MyHub" Style="{StaticResource HubWindow}"
         Width="1280" Height="820" MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterScreen"
@@ -8,6 +9,7 @@
     <Grid Background="{DynamicResource BgBrush}">
         <Image Source="{DynamicResource BgImage}" Stretch="UniformToFill" Opacity="{DynamicResource BgImageOpacity}"
                IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <ctl:HelixBackground/>
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="228"/>
@@ -49,6 +51,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE713;" FontSize="16" Margin="0,0,14,0"/>
                                 <TextBlock Text="Settings"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="NavClaude" Style="{StaticResource NavButton}" GroupName="Nav" Tag="Claude" Checked="Nav_Checked">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;" FontSize="16" Margin="0,0,14,0"/>
+                                <TextBlock Text="Claude"/>
                             </StackPanel>
                         </RadioButton>
 

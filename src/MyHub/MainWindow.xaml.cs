@@ -21,6 +21,7 @@ public partial class MainWindow : Window
 
     HwndSource? _source;
     readonly Dictionary<string, ModuleView> _moduleViews = new();
+    ClaudeView? _claude;
 
     public MainWindow()
     {
@@ -84,6 +85,7 @@ public partial class MainWindow : Window
         {
             "Apps" => NavApps,
             "Settings" => NavSettings,
+            "Claude" => NavClaude,
             _ when page.StartsWith("module:") => ModulesPanel.Children.OfType<RadioButton>().FirstOrDefault(r => (r.Tag as string) == page),
             _ => NavDashboard,
         } ?? NavDashboard;
@@ -98,6 +100,11 @@ public partial class MainWindow : Window
         if (tag.StartsWith("module:"))
         {
             ShowModule(tag["module:".Length..]);
+            return;
+        }
+        if (tag == "Claude")
+        {
+            ShowClaude();
             return;
         }
         ModuleLayer.Visibility = Visibility.Collapsed;
@@ -120,9 +127,25 @@ public partial class MainWindow : Window
             ModuleLayer.Children.Add(view);
         }
         foreach (var v in _moduleViews.Values) v.Visibility = v == view ? Visibility.Visible : Visibility.Collapsed;
+        if (_claude != null) _claude.Visibility = Visibility.Collapsed;
         Host.Visibility = Visibility.Collapsed;
         ModuleLayer.Visibility = Visibility.Visible;
         view.Activate();
+    }
+
+    /// <summary>The Claude chat lives in the module layer too, so its session and scrollback survive page changes.</summary>
+    void ShowClaude()
+    {
+        if (_claude == null)
+        {
+            _claude = new ClaudeView();
+            ModuleLayer.Children.Add(_claude);
+        }
+        foreach (var v in _moduleViews.Values) v.Visibility = Visibility.Collapsed;
+        _claude.Visibility = Visibility.Visible;
+        Host.Visibility = Visibility.Collapsed;
+        ModuleLayer.Visibility = Visibility.Visible;
+        _claude.Activate();
     }
 
     void RefreshModules()
@@ -246,6 +269,7 @@ public partial class MainWindow : Window
             case Key.D1: Navigate("Dashboard"); e.Handled = true; break;
             case Key.D2: Navigate("Apps"); e.Handled = true; break;
             case Key.D3: Navigate("Settings"); e.Handled = true; break;
+            case Key.D4: Navigate("Claude"); e.Handled = true; break;
             case Key.N: Navigate("Apps"); AppsPage.AddApp(); e.Handled = true; break;
         }
     }
