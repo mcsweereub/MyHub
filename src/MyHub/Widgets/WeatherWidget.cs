@@ -12,12 +12,25 @@ namespace MyHub.Widgets;
 /// <summary>Weather from Open-Meteo (free, no API key).</summary>
 public class WeatherWidget : WidgetBase
 {
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    static readonly HttpClient Http = new()
+    {
+        Timeout = TimeSpan.FromSeconds(15),
+        MaxResponseContentBufferSize = 512 * 1024, // real responses are ~2 KB; refuse anything huge
+    };
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(30) };
     JsonDocument? _data;
 
     bool Fahrenheit => GetBool("fahrenheit");
-    bool HasLocation => Get("lat").Length > 0 && Get("lon").Length > 0;
+
+    /// <summary>Stored coordinates, validated so a tampered config can't inject URL parameters.</summary>
+    (double Lat, double Lon)? Location =>
+        double.TryParse(Get("lat"), NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) &&
+        double.TryParse(Get("lon"), NumberStyles.Float, CultureInfo.InvariantCulture, out var lon) &&
+        lat is >= -90 and <= 90 && lon is >= -180 and <= 180
+            ? (lat, lon)
+            : null;
+
+    bool HasLocation => Location != null;
 
     public override void Initialize()
     {
@@ -74,11 +87,11 @@ public class WeatherWidget : WidgetBase
 
     async Task RefreshAsync()
     {
-        if (!HasLocation) return;
+        if (Location is not { } loc) return;
         try
         {
             var url = "https://api.open-meteo.com/v1/forecast" +
-                      $"?latitude={Get("lat")}&longitude={Get("lon")}" +
+                      $"?latitude={loc.Lat.ToString(CultureInfo.InvariantCulture)}&longitude={loc.Lon.ToString(CultureInfo.InvariantCulture)}" +
                       "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +
                       "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5" +
                       (Fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");

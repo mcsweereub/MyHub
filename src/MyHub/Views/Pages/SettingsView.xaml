@@ -104,6 +104,17 @@
                 </StackPanel>
             </Border>
 
+            <!-- Hub modules -->
+            <TextBlock Text="Hub modules" Style="{StaticResource SectionHeader}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource SubTextBrush}" Margin="0,0,0,14"
+                               Text="Modules are your own programs with a web interface, shown inside MyHub. MyHub starts each one's backend when you open it and stops it when MyHub closes. A module is a project folder containing a manifest.json (hub contract v1)."/>
+                    <StackPanel x:Name="ModulesList"/>
+                    <Button Content="Add module…" HorizontalAlignment="Left" Margin="0,6,0,0" Click="AddModule_Click"/>
+                </StackPanel>
+            </Border>
+
             <!-- Data -->
             <TextBlock Text="Your data" Style="{StaticResource SectionHeader}"/>
             <Border Style="{StaticResource Card}">

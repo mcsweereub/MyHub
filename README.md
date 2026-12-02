@@ -24,14 +24,15 @@ src/MyHub/
   Assets/                      app icon
   Themes/Styles.xaml           all control styles (colours come from ThemeService at runtime)
   Models/                      config, app entries, widget configs, themes, first-run defaults
-  Services/                    config storage, theming, icons, launching, shortcuts, Start Menu scan
-  Interop/                     Win32 calls (DWM, hotkey, system stats, shell icons, colour dialog)
+  Services/                    config storage, theming, icons, launching, shortcuts, Start Menu scan, path safety
+  Modules/                     hub modules: manifest validation, backend process host, manager
+  Interop/                     Win32 calls (DWM, hotkey, system stats, shell icons, colour dialog, job object)
   Controls/                    GridPackPanel (dashboard grid), WidgetHost (widget frame)
   Helpers/                     UI factory helpers, themed dialogs, converters
-  Views/Pages/                 Dashboard, Apps, Settings
+  Views/Pages/                 Dashboard, Apps, Settings, ModuleView (embedded module UI)
   Views/Dialogs/               Add widget, Add/edit app, Import from Start Menu
   Widgets/                     WidgetBase, WidgetRegistry and the built-in widgets
-  Diagnostics/                 --selftest and --capture developer checks
+  Diagnostics/                 --selftest, --capture and --moduletest developer checks
 ```
 
 ## Features
@@ -50,6 +51,13 @@ System Monitor, Notes, To-Do, Countdown. Drag a widget's top edge to move it. Us
 **Themes**: 8 presets, every colour editable (with the Windows colour picker), corner roundness,
 card opacity, font, a background image, and saved custom themes. The title bar follows the theme.
 
+**Hub modules**: your own programs with a web UI (for example TheInformantGUI) run *inside* MyHub.
+Click **Add module** in the sidebar (or Settings → Hub modules) and pick the project folder containing
+its `manifest.json` (hub contract v1). MyHub shows the command it will run and asks you to approve it.
+Opening the module starts its backend on a local port, waits for `/health`, then shows the UI in an
+embedded browser. Backends stop when MyHub closes, and are killed even if MyHub crashes.
+Supported backend kinds: `python-uv`, `dotnet`, `exe`. Only the iframe UI mode is supported.
+
 **Windows integration**: Start Menu, desktop and start-with-Windows shortcuts (Settings page),
 a single running instance, and **Ctrl+Alt+H** to summon or hide MyHub from anywhere.
 
@@ -62,9 +70,30 @@ a single running instance, and **Ctrl+Alt+H** to summon or hide MyHub from anywh
 | Ctrl+N | Add an app |
 | Ctrl+1 / 2 / 3 | Dashboard / Apps / Settings |
 
+## Security notes
+
+- **No background network access to file shares.** Icons, previews and the background image are only
+  loaded from local disks. Network paths (`\\server\share`, `file://host/…`, mapped network drives)
+  are only touched when you launch an app or open its location, because merely probing such a path
+  makes Windows send your login hash to that server. Apps on a network share show a letter instead of an icon.
+- **Backups are trusted input.** A backup decides what every tile runs. Restoring one warns you how many
+  apps run as administrator or point at a network share. Only restore backups you made yourself.
+- **Web search only opens http(s) addresses**, and weather coordinates are validated before use.
+- **Single instance per user and session.** Another account can't hijack or signal your MyHub.
+- **Running MyHub as administrator** shows a warning, because every app launched from it inherits admin rights.
+- **Hub modules are approved, then pinned.** MyHub stores a hash of each approved manifest. If the manifest
+  changes, MyHub asks again before running it. Backends listen on 127.0.0.1 only and get a fresh random
+  token each start. The token is passed in the environment and the URL fragment, never on the command line.
+  The embedded browser can only navigate within the module's own origin (other links open in your browser),
+  has no access to MyHub, and denies all permission requests (camera, location and so on). Restoring a
+  backup clears module approvals.
+- **Developer switches** (`--selftest`, `--capture`, `MYHUB_DATA`) exist only in Debug builds, not in the installed exe.
+- Settings (including notes and to-dos) are stored as plain JSON in your profile, protected by normal
+  Windows account permissions. Don't keep passwords in the Notes widget.
+
 ## Data
 
-Settings live in `%APPDATA%\MyHub\config.json`. Use **Settings → Your data** to back up and restore it.
+Settings live in `%APPDATA%\MyHub\config.json`. Module logs and the embedded browser profile live in `%LOCALAPPDATA%\MyHub`. Use **Settings → Your data** to back up and restore it.
 
 ## Adding a widget type
 
@@ -83,4 +112,5 @@ dotnet run
 $env:MYHUB_DATA = "$env:TEMP\myhub-test"
 dotnet run -- --selftest $env:TEMP\myhub-test\out   # services, icons, app scan -> selftest.txt
 dotnet run -- --capture  $env:TEMP\myhub-test\shots # renders each page to PNG
+dotnet run -- --moduletest <module folder> <out dir> # end-to-end hub module check
 ```

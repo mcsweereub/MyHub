@@ -19,14 +19,18 @@ public static class Launcher
             var psi = new ProcessStartInfo { UseShellExecute = true };
             if (IsShellApp(app))
             {
+                // The id is passed to explorer as one quoted argument; a quote inside it could
+                // smuggle extra explorer switches in, so refuse it outright.
+                if (app.Path.Contains('"')) throw new InvalidOperationException("This app's target isn't valid.");
                 psi.FileName = "explorer.exe";
-                psi.Arguments = app.Path;
+                psi.Arguments = $"\"{app.Path}\"";
             }
             else
             {
                 psi.FileName = Environment.ExpandEnvironmentVariables(app.Path.Trim().Trim('"'));
                 psi.Arguments = app.Arguments ?? "";
-                var resolved = PathUtil.Resolve(app.Path);
+                // The user clicked to launch, so a network target is fine here.
+                var resolved = PathUtil.Resolve(app.Path, allowRemote: true);
                 if (!string.IsNullOrWhiteSpace(app.WorkingDirectory))
                     psi.WorkingDirectory = Environment.ExpandEnvironmentVariables(app.WorkingDirectory);
                 else if (resolved != null && File.Exists(resolved))
@@ -52,19 +56,26 @@ public static class Launcher
         }
     }
 
-    public static bool CanOpenLocation(AppEntry app) => PathUtil.Resolve(app.Path) != null;
+    // Only called from an explicit "Open file location" click, so network paths are allowed.
+    public static bool CanOpenLocation(AppEntry app) => PathUtil.Resolve(app.Path, allowRemote: true) != null;
 
     public static void OpenLocation(AppEntry app)
     {
-        var p = PathUtil.Resolve(app.Path);
+        var p = PathUtil.Resolve(app.Path, allowRemote: true);
         if (p == null) return;
         if (File.Exists(p)) Process.Start("explorer.exe", $"/select,\"{p}\"");
         else Process.Start("explorer.exe", $"\"{p}\"");
     }
 
-    public static void Open(string target)
+    /// <summary>Opens a web page in the default browser. Anything other than http(s) is refused.</summary>
+    public static void OpenWebPage(string url)
     {
-        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            HubDialog.Alert(null, "Couldn't open", "Only web addresses (http or https) can be opened here.");
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex) { HubDialog.Alert(null, "Couldn't open", ex.Message); }
     }
 }

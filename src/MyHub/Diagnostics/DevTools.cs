@@ -1,3 +1,4 @@
+#if DEBUG
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -17,6 +18,120 @@ namespace MyHub.Diagnostics;
 /// </summary>
 public static class DevTools
 {
+    /// <summary>
+    /// --moduletest &lt;moduleFolder&gt; &lt;outDir&gt;: manifest validation cases, then a real start of the module's
+    /// backend: health, token enforcement, page URL shape, and a clean stop (process tree gone, port free).
+    /// </summary>
+    public static async Task ModuleTestAsync(string moduleFolder, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var sb = new StringBuilder();
+        void Log(string s) => sb.AppendLine(s);
+        void Check(bool ok, string what) => Log($"{(ok ? "pass" : "FAIL")}: {what}");
+
+        try
+        {
+            ConfigService.Load();
+
+            // --- manifest validation: each bad manifest must be rejected ---
+            var bad = new Dictionary<string, string>
+            {
+                ["token on command line"] = """{"manifestVersion":1,"id":"t","name":"T","backend":{"kind":"exe","command":["x.exe","{token}"]},"ui":{"iframe":{"path":"/"}}}""",
+                ["project outside folder"] = """{"manifestVersion":1,"id":"t","name":"T","backend":{"kind":"exe","project":"..","command":["x.exe"]},"ui":{"iframe":{"path":"/"}}}""",
+                ["token before #"] = """{"manifestVersion":1,"id":"t","name":"T","backend":{"kind":"exe","command":["x.exe"]},"ui":{"iframe":{"path":"/?t={token}"}}}""",
+                ["protected env PATH"] = """{"manifestVersion":1,"id":"t","name":"T","backend":{"kind":"exe","command":["x.exe"],"env":{"PATH":"x"}},"ui":{"iframe":{"path":"/"}}}""",
+                ["uv kind not uv"] = """{"manifestVersion":1,"id":"t","name":"T","backend":{"kind":"python-uv","command":["cmd.exe","/c","x"]},"ui":{"iframe":{"path":"/"}}}""",
+                ["bad id"] = """{"manifestVersion":1,"id":"../x","name":"T","backend":{"kind":"exe","command":["x.exe"]},"ui":{"iframe":{"path":"/"}}}""",
+                ["no iframe ui"] = """{"manifestVersion":1,"id":"t","name":"T","backend":{"kind":"exe","command":["x.exe"]},"ui":{}}""",
+                ["unknown kind"] = """{"manifestVersion":1,"id":"t","name":"T","backend":{"kind":"powershell","command":["x"]},"ui":{"iframe":{"path":"/"}}}""",
+            };
+            foreach (var (name, json) in bad)
+            {
+                var f = Path.Combine(dir, "bad-" + string.Concat(name.Where(char.IsLetter)));
+                Directory.CreateDirectory(f);
+                File.WriteAllText(Path.Combine(f, Modules.ModuleManifest.FileName), json);
+                try { Modules.ModuleManifest.Load(f); Check(false, $"rejects manifest: {name}"); }
+                catch (InvalidDataException ex) { Check(true, $"rejects manifest: {name} ({ex.Message})"); }
+            }
+
+            // --- real module ---
+            var m = Modules.ModuleManifest.Load(moduleFolder);
+            Log($"Manifest ok: {m.Id} '{m.Name}' kind={m.Kind} cmd={m.CommandDisplay} ui={m.UiPath}");
+            var entry = new ModuleEntry { Id = m.Id, Name = m.Name, Folder = m.ModuleFolder, ApprovedHash = "different" };
+            var host = new Modules.ModuleHost(entry);
+
+            bool asked = false;
+            await host.StartAsync(_ => { asked = true; return false; });
+            Check(asked && host.State == Modules.ModuleState.Failed, "changed manifest asks for approval and doesn't run when declined");
+
+            entry.ApprovedHash = m.Hash;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await host.StartAsync(_ => throw new InvalidOperationException("should not ask"));
+            Log($"Start: state={host.State} port={host.Port} after {sw.Elapsed.TotalSeconds:0.0}s {host.Message}");
+            Check(host.State == Modules.ModuleState.Running, "backend starts and passes its health check");
+
+            if (host.State == Modules.ModuleState.Running)
+            {
+                var page = host.PageUri!;
+                Check(page.Query.Length == 0 && page.Fragment.Contains(host.Token) && host.Token.Length >= 16,
+                      $"token only in the URL fragment ({page.GetLeftPart(UriPartial.Path)}#token=…)");
+
+                using var http = new System.Net.Http.HttpClient(new System.Net.Http.SocketsHttpHandler { UseProxy = false });
+                var noToken = await http.GetAsync(host.Origin + "/api/status");
+                Check((int)noToken.StatusCode == 401, $"API refuses calls without the token ({(int)noToken.StatusCode})");
+                var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, host.Origin + "/api/status");
+                req.Headers.Add("X-Hub-Token", host.Token);
+                var withToken = await http.SendAsync(req);
+                Check(withToken.IsSuccessStatusCode, $"API accepts calls with the token ({(int)withToken.StatusCode})");
+                var html = await http.GetAsync(host.Origin + "/");
+                Check(html.IsSuccessStatusCode, $"UI page is served ({(int)html.StatusCode})");
+
+                int port = host.Port;
+                var before = System.Diagnostics.Process.GetProcesses().Select(p => p.Id).ToHashSet();
+                host.Stop();
+                await Task.Delay(1500);
+                bool portFree;
+                try { var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port); l.Start(); l.Stop(); portFree = true; }
+                catch { portFree = false; }
+                Check(host.State == Modules.ModuleState.Stopped && portFree, "stop ends the backend and frees its port");
+            }
+            Log("DONE");
+        }
+        catch (Exception ex) { Log("FAILED: " + ex); }
+        File.WriteAllText(Path.Combine(dir, "moduletest.txt"), sb.ToString());
+    }
+
+    /// <summary>Captures a window including WebView2 content (which RenderTargetBitmap can't see).</summary>
+    public static void CaptureScreen(Window w, string file)
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+        GetWindowRect(hwnd, out var r);
+        int width = r.Right - r.Left, height = r.Bottom - r.Top;
+        var screen = GetDC(IntPtr.Zero);
+        var mem = CreateCompatibleDC(screen);
+        var bmp = CreateCompatibleBitmap(screen, width, height);
+        var old = SelectObject(mem, bmp);
+        PrintWindow(hwnd, mem, 2 /* PW_RENDERFULLCONTENT */);
+        SelectObject(mem, old);
+        var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+        SavePng(src, file);
+        DeleteObject(bmp);
+        DeleteDC(mem);
+        ReleaseDC(IntPtr.Zero, screen);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+
     public static void SelfTest(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -56,6 +171,23 @@ public static class DevTools
             var m = new Native.MEMORYSTATUSEX { dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MEMORYSTATUSEX>() };
             Native.GlobalMemoryStatusEx(ref m);
             Log($"System: idle={idle} kernel={k} memLoad={m.dwMemoryLoad}% total={m.ullTotalPhys / 1024 / 1024} MB");
+            // Path safety: remote paths must be flagged, local ones not, and icon lookups must refuse remote paths.
+            var cases = new (string Path, bool Remote)[]
+            {
+                (@"\\attacker\share\x.ico", true), ("//attacker/share/x.png", true), (@"\\?\UNC\host\s\a.exe", true),
+                ("file://attacker/share/x.png", true), (@"file:///C:/Windows/notepad.exe", false),
+                (@"C:\Windows\notepad.exe", false), ("notepad", false), ("%SystemRoot%\\notepad.exe", false),
+            };
+            foreach (var (p, remote) in cases)
+            {
+                bool got = PathSafety.IsRemote(p);
+                Log($"PathSafety {(got == remote ? "pass" : "FAIL")}: {p} remote={got}");
+            }
+            bool iconRefused = IconService.GetShellIcon(@"\\attacker\share\app.exe") == null &&
+                               IconService.GetShellIcon("shell:NetworkPlacesFolder") == null &&
+                               PathUtil.Resolve(@"\\attacker\share\app.exe") == null;
+            Log($"Remote icon/resolve refused: {(iconRefused ? "pass" : "FAIL")}");
+
             Log("Widgets registered: " + string.Join(", ", Widgets.WidgetRegistry.All.Select(w => w.Type)));
             Log("OK");
         }
@@ -102,6 +234,25 @@ public static class DevTools
         Render(import, Path.Combine(dir, "Import.png"));
         import.Close();
 
+        // A real hub module, captured from the screen because WebView2 content isn't in WPF's visual tree.
+        if (Environment.GetEnvironmentVariable("MYHUB_TEST_MODULE") is { Length: > 0 } moduleFolder)
+        {
+            var m = Modules.ModuleManifest.Load(moduleFolder);
+            if (!ConfigService.Current.Modules.Any(e => e.Id == m.Id))
+                ConfigService.Current.Modules.Add(new ModuleEntry { Id = m.Id, Name = m.Name, Icon = m.Icon, Folder = m.ModuleFolder, ApprovedHash = m.Hash });
+            Modules.ModuleManager.Reload();
+            w.Activate();
+            w.Navigate("module:" + m.Id);
+            var host = Modules.ModuleManager.Find(m.Id)!;
+            for (int i = 0; i < 120 && host.State is Modules.ModuleState.Starting or Modules.ModuleState.Stopped; i++) await Task.Delay(500);
+            await Task.Delay(8000); // let the page load its data
+            CaptureScreen(w, Path.Combine(dir, "Module.png"));
+            w.Navigate("Settings");
+            await Task.Delay(800);
+            CaptureScreen(w, Path.Combine(dir, "Settings-modules.png"));
+            Modules.ModuleManager.StopAll();
+        }
+
         Application.Current.Shutdown();
     }
 
@@ -130,3 +281,4 @@ public static class DevTools
 
     static string Safe(string s) => string.Concat(s.Where(char.IsLetterOrDigit));
 }
+#endif

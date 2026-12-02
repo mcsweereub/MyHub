@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using MyHub.Helpers;
 using MyHub.Interop;
+using MyHub.Modules;
 using MyHub.Services;
 using MyHub.Views.Pages;
 
@@ -19,6 +20,7 @@ public partial class MainWindow : Window
     public SettingsView SettingsPage { get; } = new();
 
     HwndSource? _source;
+    readonly Dictionary<string, ModuleView> _moduleViews = new();
 
     public MainWindow()
     {
@@ -45,10 +47,29 @@ public partial class MainWindow : Window
         Closing += OnClosing;
         PreviewKeyDown += OnPreviewKeyDown;
         ConfigService.AppsChanged += RefreshRecent;
+        ModuleManager.ModulesChanged += RefreshModules;
+        Loaded += (_, _) => ModuleManager.AutoStart(this);
 
         HintText.Text = "Ctrl+Alt+H brings MyHub to the front from anywhere.";
+        if (IsElevated())
+        {
+            // Everything launched from an elevated hub inherits admin rights, usually by accident.
+            HintText.Text = "⚠ MyHub is running as administrator, so every app you launch from it will too. Start it normally unless you need that.";
+            HintText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "AccentBrush");
+        }
         RefreshRecent();
+        RefreshModules();
         Navigate(c.StartPage);
+    }
+
+    static bool IsElevated()
+    {
+        try
+        {
+            using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch { return false; }
     }
 
     static bool IsOnScreen(double l, double t) =>
@@ -56,9 +77,16 @@ public partial class MainWindow : Window
         l < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 100 &&
         t < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 100;
 
+    /// <summary>Shows "Dashboard", "Apps", "Settings" or "module:&lt;id&gt;".</summary>
     public void Navigate(string page)
     {
-        var target = page switch { "Apps" => NavApps, "Settings" => NavSettings, _ => NavDashboard };
+        var target = page switch
+        {
+            "Apps" => NavApps,
+            "Settings" => NavSettings,
+            _ when page.StartsWith("module:") => ModulesPanel.Children.OfType<RadioButton>().FirstOrDefault(r => (r.Tag as string) == page),
+            _ => NavDashboard,
+        } ?? NavDashboard;
         if (target.IsChecked == true) Nav_Checked(target, new RoutedEventArgs());
         else target.IsChecked = true;
     }
@@ -66,12 +94,84 @@ public partial class MainWindow : Window
     void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (Host == null) return;
-        Host.Content = (sender as RadioButton)?.Tag switch
+        var tag = (sender as RadioButton)?.Tag as string ?? "";
+        if (tag.StartsWith("module:"))
+        {
+            ShowModule(tag["module:".Length..]);
+            return;
+        }
+        ModuleLayer.Visibility = Visibility.Collapsed;
+        Host.Visibility = Visibility.Visible;
+        Host.Content = tag switch
         {
             "Apps" => AppsPage,
             "Settings" => SettingsPage,
             _ => Dashboard,
         };
+    }
+
+    void ShowModule(string id)
+    {
+        if (ModuleManager.Find(id) is not { } host) { Navigate("Dashboard"); return; }
+        if (!_moduleViews.TryGetValue(id, out var view))
+        {
+            view = new ModuleView(host);
+            _moduleViews[id] = view;
+            ModuleLayer.Children.Add(view);
+        }
+        foreach (var v in _moduleViews.Values) v.Visibility = v == view ? Visibility.Visible : Visibility.Collapsed;
+        Host.Visibility = Visibility.Collapsed;
+        ModuleLayer.Visibility = Visibility.Visible;
+        view.Activate();
+    }
+
+    void RefreshModules()
+    {
+        var current = ModulesPanel.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as string;
+        ModulesPanel.Children.Clear();
+        var hosts = ModuleManager.All;
+
+        // Drop pages of modules that were removed.
+        foreach (var id in _moduleViews.Keys.Where(id => hosts.All(h => h.Entry.Id != id)).ToList())
+        {
+            ModuleLayer.Children.Remove(_moduleViews[id]);
+            _moduleViews.Remove(id);
+        }
+
+        foreach (var host in hosts)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var glyph = Ui.Glyph(ModuleManager.Glyph(host.Entry.Icon), 16);
+            glyph.Margin = new Thickness(0, 0, 14, 0);
+            glyph.ClearValue(TextBlock.ForegroundProperty); // inherit the nav button's colour
+            row.Children.Add(glyph);
+            row.Children.Add(new TextBlock { Text = host.Entry.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 140 });
+            var rb = new RadioButton { Content = row, GroupName = "Nav", Tag = "module:" + host.Entry.Id, ToolTip = host.Entry.Name };
+            rb.Styled("NavButton");
+            rb.Checked += Nav_Checked;
+            ModulesPanel.Children.Add(rb);
+        }
+
+        var add = new Button { HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 7, 8, 7), ToolTip = "Add a hub module (a project folder with a manifest.json)" };
+        var addRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var plus = Ui.Glyph("\uE710", 12, "SubTextBrush");
+        plus.Margin = new Thickness(2, 0, 16, 0);
+        plus.VerticalAlignment = VerticalAlignment.Center;
+        addRow.Children.Add(plus);
+        addRow.Children.Add(Ui.Text("Add module", 13, "SubTextBrush"));
+        add.Content = addRow;
+        add.Styled("GhostButton");
+        add.Click += (_, _) =>
+        {
+            if (ModuleManager.AddInteractive(this) is { } entry) Navigate("module:" + entry.Id);
+        };
+        ModulesPanel.Children.Add(add);
+
+        if (current != null)
+        {
+            if (hosts.Any(h => "module:" + h.Entry.Id == current)) Navigate(current);
+            else Navigate("Dashboard");
+        }
     }
 
     void RefreshRecent()
@@ -173,6 +273,7 @@ public partial class MainWindow : Window
         AppsPage.Refresh();
         SettingsPage.LoadValues();
         RefreshRecent();
+        ModuleManager.Reload();
         SetHotkey(ConfigService.Current.HotkeyEnabled);
     }
 
@@ -190,6 +291,7 @@ public partial class MainWindow : Window
         c.WindowMaximized = WindowState == WindowState.Maximized;
         ConfigService.Save();
         Dashboard.DisposeWidgets();
+        ModuleManager.StopAll();
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero) Native.UnregisterHotKey(hwnd, HotkeyId);
     }

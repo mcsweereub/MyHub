@@ -9,6 +9,7 @@ using Microsoft.Win32;
 using MyHub.Helpers;
 using MyHub.Interop;
 using MyHub.Models;
+using MyHub.Modules;
 using MyHub.Services;
 
 namespace MyHub.Views.Pages;
@@ -51,7 +52,8 @@ public partial class SettingsView : UserControl
         BuildFonts();
         BuildStartPage();
         LoadValues();
-        IsVisibleChanged += (_, _) => { if (IsVisible) RefreshShortcutStatus(); };
+        IsVisibleChanged += (_, _) => { if (IsVisible) { RefreshShortcutStatus(); BuildModulesList(); } };
+        ModuleManager.ModulesChanged += BuildModulesList;
     }
 
     // ---------------- building ----------------
@@ -425,10 +427,22 @@ public partial class SettingsView : UserControl
         if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
         try
         {
+            if (new FileInfo(dlg.FileName).Length > ConfigService.MaxConfigBytes)
+                throw new InvalidDataException("The file is too large to be a MyHub backup.");
             var cfg = ConfigService.Parse(File.ReadAllText(dlg.FileName)) ?? throw new InvalidDataException("The file is empty.");
+
+            // A backup decides what every tile runs, so make the risky parts visible before trusting it.
+            int admin = cfg.Apps.Count(a => a.RunAsAdmin);
+            int network = cfg.Apps.Count(a => PathSafety.IsRemote(a.Path));
+            var warning = "Only restore backups you made yourself: a backup can contain apps that run any program.";
+            if (admin > 0) warning += $"\n• {admin} app{(admin == 1 ? "" : "s")} will run as administrator.";
+            if (network > 0) warning += $"\n• {network} app{(network == 1 ? "" : "s")} open{(network == 1 ? "s" : "")} something on a network share.";
+            if (cfg.Modules.Count > 0) warning += $"\n• {cfg.Modules.Count} hub module{(cfg.Modules.Count == 1 ? "" : "s")}: each will ask for your approval before it runs.";
             if (!HubDialog.Confirm(Window.GetWindow(this), "Restore backup?",
-                    $"This replaces your current apps, dashboard and theme with the backup ({cfg.Apps.Count} apps, {cfg.Widgets.Count} widgets).", "Restore"))
+                    $"This replaces your current apps, dashboard and theme with the backup ({cfg.Apps.Count} apps, {cfg.Widgets.Count} widgets).\n\n{warning}", "Restore"))
                 return;
+            // A backup can't pre-approve modules: each one asks again before its program runs.
+            foreach (var m in cfg.Modules) m.ApprovedHash = "";
             ConfigService.Replace(cfg);
             (Application.Current.MainWindow as MainWindow)?.ReloadAll();
         }
@@ -443,5 +457,59 @@ public partial class SettingsView : UserControl
         ConfigService.Current.Widgets = Defaults.DefaultWidgets();
         ConfigService.Save();
         (Application.Current.MainWindow as MainWindow)?.Dashboard.Build();
+    }
+
+    // ---------------- hub modules ----------------
+
+    void BuildModulesList()
+    {
+        ModulesList.Children.Clear();
+        var hosts = ModuleManager.All;
+        if (hosts.Count == 0)
+        {
+            var none = Ui.Text("No modules yet.", 13.5, "SubTextBrush");
+            none.Margin = new Thickness(0, 0, 0, 8);
+            ModulesList.Children.Add(none);
+            return;
+        }
+        foreach (var host in hosts)
+        {
+            var entry = host.Entry;
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(buttons, Dock.Right);
+            var open = new Button { Content = "Open", Margin = new Thickness(8, 0, 0, 0) };
+            open.Click += (_, _) => (Application.Current.MainWindow as MainWindow)?.Navigate("module:" + entry.Id);
+            var log = new Button { Content = "Log", Margin = new Thickness(8, 0, 0, 0), IsEnabled = File.Exists(host.LogPath) };
+            log.Click += (_, _) => Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { host.LogPath } });
+            var remove = new Button { Content = "Remove", Margin = new Thickness(8, 0, 0, 0) };
+            remove.Click += (_, _) =>
+            {
+                if (HubDialog.Confirm(Window.GetWindow(this), $"Remove {entry.Name}?",
+                        "MyHub stops its backend and forgets it. The project folder isn't touched.", "Remove"))
+                    ModuleManager.Remove(entry);
+            };
+            buttons.Children.Add(open);
+            buttons.Children.Add(log);
+            buttons.Children.Add(remove);
+            row.Children.Add(buttons);
+
+            var info = new StackPanel();
+            var name = Ui.Text(entry.Name, 14, weight: FontWeights.SemiBold);
+            info.Children.Add(name);
+            var folder = Ui.Text(entry.Folder, 12, "SubTextBrush");
+            info.Children.Add(folder);
+            var auto = new CheckBox { Content = "Start when MyHub opens", IsChecked = entry.AutoStart, Margin = new Thickness(0, 8, 0, 0) };
+            auto.Click += (_, _) => { entry.AutoStart = auto.IsChecked == true; ConfigService.Save(); };
+            info.Children.Add(auto);
+            row.Children.Add(info);
+            ModulesList.Children.Add(row);
+        }
+    }
+
+    void AddModule_Click(object sender, RoutedEventArgs e)
+    {
+        if (ModuleManager.AddInteractive(Window.GetWindow(this)) is { } entry)
+            (Application.Current.MainWindow as MainWindow)?.Navigate("module:" + entry.Id);
     }
 }

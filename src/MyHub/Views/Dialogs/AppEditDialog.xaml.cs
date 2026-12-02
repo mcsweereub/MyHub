@@ -65,6 +65,8 @@ public partial class AppEditDialog : Window
         if (PathUtil.IsUrl(p)) return p.TrimEnd(':');
 
         var resolved = PathUtil.Resolve(p) ?? p;
+        // Runs on every keystroke: don't probe network paths, just use the text.
+        if (PathSafety.IsRemote(resolved)) return Path.GetFileNameWithoutExtension(resolved.TrimEnd('\\', '/'));
         try
         {
             if (resolved.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(resolved))
@@ -107,7 +109,7 @@ public partial class AppEditDialog : Window
             IconPath = string.IsNullOrWhiteSpace(IconBox.Text) ? null : IconBox.Text.Trim().Trim('"'),
         };
         bool worthLooking = PathUtil.Resolve(probe.Path) != null || Launcher.IsShellApp(probe) ||
-                            (probe.IconPath != null && File.Exists(probe.IconPath));
+                            (probe.IconPath != null && !PathSafety.IsRemote(probe.IconPath) && File.Exists(probe.IconPath));
         IconPreview.Source = worthLooking ? IconService.GetIcon(probe) : null;
         IconLetter.Text = probe.Initial;
         IconFallback.Visibility = IconPreview.Source == null ? Visibility.Visible : Visibility.Collapsed;

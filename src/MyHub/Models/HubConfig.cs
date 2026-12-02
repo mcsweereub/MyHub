@@ -10,6 +10,7 @@ public class HubConfig
     public List<ThemeSettings> CustomThemes { get; set; } = new();
     public List<AppEntry> Apps { get; set; } = new();
     public List<WidgetConfig> Widgets { get; set; } = new();
+    public List<ModuleEntry> Modules { get; set; } = new();
 
     public bool MinimizeOnLaunch { get; set; }
     public bool HotkeyEnabled { get; set; } = true;
@@ -41,6 +42,20 @@ public class AppEntry
     public string Initial => string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();
 
     public AppEntry Clone() => (AppEntry)MemberwiseClone();
+}
+
+/// <summary>A hub module the user added: a project folder containing a manifest.json (hub contract v1).</summary>
+public class ModuleEntry
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Icon { get; set; } = "";
+    public string Folder { get; set; } = "";
+    /// <summary>Port reused between launches so the module's page keeps its saved settings (localStorage is per origin).</summary>
+    public int? Port { get; set; }
+    /// <summary>SHA-256 of the manifest the user approved. If the manifest changes, MyHub asks again before running it.</summary>
+    public string ApprovedHash { get; set; } = "";
+    public bool AutoStart { get; set; }
 }
 
 public class WidgetConfig

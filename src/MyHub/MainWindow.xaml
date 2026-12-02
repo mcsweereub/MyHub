@@ -52,6 +52,10 @@
                             </StackPanel>
                         </RadioButton>
 
+                        <TextBlock x:Name="ModulesHeader" Text="MODULES" FontSize="11" FontWeight="SemiBold" Margin="12,30,0,8"
+                                   Foreground="{DynamicResource SubTextBrush}"/>
+                        <StackPanel x:Name="ModulesPanel"/>
+
                         <TextBlock x:Name="RecentHeader" Text="RECENT" FontSize="11" FontWeight="SemiBold" Margin="12,30,0,8"
                                    Foreground="{DynamicResource SubTextBrush}"/>
                         <StackPanel x:Name="RecentPanel"/>
@@ -60,6 +64,8 @@
             </Border>
 
             <ContentControl x:Name="Host" Grid.Column="1" Focusable="False"/>
+            <!-- Module pages stay in the tree (hidden when not shown) so their embedded browsers keep their state. -->
+            <Grid x:Name="ModuleLayer" Grid.Column="1" Visibility="Collapsed"/>
         </Grid>
     </Grid>
 </Window>

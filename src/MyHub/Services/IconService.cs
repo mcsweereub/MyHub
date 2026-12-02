@@ -21,7 +21,9 @@ public static class IconService
         if (Cache.TryGetValue(key, out var cached)) return cached;
 
         ImageSource? img = null;
-        if (!string.IsNullOrWhiteSpace(app.IconPath) && File.Exists(app.IconPath))
+        // PathSafety.IsRemote is checked before File.Exists: probing a UNC path makes Windows
+        // authenticate to that server, leaking the user's NTLM hash without any click.
+        if (!string.IsNullOrWhiteSpace(app.IconPath) && !PathSafety.IsRemote(app.IconPath) && File.Exists(app.IconPath))
         {
             img = ImageExts.Contains(Path.GetExtension(app.IconPath).ToLowerInvariant())
                 ? LoadImageFile(app.IconPath, size)
@@ -52,8 +54,9 @@ public static class IconService
     public static ImageSource? GetShellIcon(string? path, int size = DefaultSize)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
+        // Only the Apps folder namespace is allowed: other shell: locations can point at the network.
         string? parsing = path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
-            ? path
+            ? (path.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase) ? path : null)
             : PathUtil.Resolve(path);
         if (parsing == null) return null;
 
@@ -116,12 +119,17 @@ public static class PathUtil
     /// <summary>True for web addresses and URI schemes like "ms-settings:" or "mailto:" (not drive paths).</summary>
     public static bool IsUrl(string p) => p.Contains("://") || (p.IndexOf(':') > 1 && !p.Contains('\\'));
 
-    /// <summary>Turns "notepad" / "%windir%\x.exe" / "C:\..." into a full existing path, or null.</summary>
-    public static string? Resolve(string? path)
+    /// <summary>
+    /// Turns "notepad" / "%windir%\x.exe" / "C:\..." into a full existing path, or null.
+    /// Network paths are never touched unless <paramref name="allowRemote"/> is set, which is
+    /// only done for actions the user explicitly asked for (launching, opening a location).
+    /// </summary>
+    public static string? Resolve(string? path, bool allowRemote = false)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
         var p = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
         if (IsUrl(p)) return null;
+        if (!allowRemote && PathSafety.IsRemote(p)) return null;
         try
         {
             if (Path.IsPathRooted(p)) return File.Exists(p) || Directory.Exists(p) ? p : null;
@@ -130,6 +138,7 @@ public static class PathUtil
             dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries));
             foreach (var d in dirs)
             {
+                if (!allowRemote && PathSafety.IsRemote(d)) continue;
                 foreach (var candidate in new[] { p, p + ".exe" })
                 {
                     var full = Path.Combine(d.Trim(), candidate);

@@ -7,12 +7,25 @@ namespace MyHub.Services;
 
 public static class ConfigService
 {
+#if DEBUG
+    // Debug builds can point at a scratch folder for testing. Release builds always use %APPDATA%.
     public static string DataDir { get; } =
         Environment.GetEnvironmentVariable("MYHUB_DATA") is { Length: > 0 } custom
             ? custom
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyHub");
+#else
+    public static string DataDir { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyHub");
+#endif
 
     public static string FilePath => Path.Combine(DataDir, "config.json");
+
+    /// <summary>Machine-local data (module logs, embedded browser profile): %LOCALAPPDATA%\MyHub.</summary>
+    public static string LocalDataDir { get; } =
+#if DEBUG
+        Environment.GetEnvironmentVariable("MYHUB_DATA") is { Length: > 0 } scratch ? Path.Combine(scratch, "local") :
+#endif
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyHub");
 
     public static HubConfig Current { get; private set; } = new();
 
@@ -24,6 +37,9 @@ public static class ConfigService
 
     public static bool IsLoaded { get; private set; }
 
+    /// <summary>Real configs are a few KB; anything bigger than this is refused rather than parsed.</summary>
+    public const long MaxConfigBytes = 10 * 1024 * 1024;
+
     public static void Load()
     {
         IsLoaded = true;
@@ -31,6 +47,7 @@ public static class ConfigService
         {
             if (File.Exists(FilePath))
             {
+                if (new FileInfo(FilePath).Length > MaxConfigBytes) throw new InvalidDataException("Config too large");
                 Current = Parse(File.ReadAllText(FilePath)) ?? Defaults.Create();
                 return;
             }
@@ -51,6 +68,7 @@ public static class ConfigService
         cfg.Apps ??= new();
         cfg.Widgets ??= new();
         cfg.CustomThemes ??= new();
+        cfg.Modules ??= new();
         foreach (var w in cfg.Widgets) w.Settings ??= new();
         return cfg;
     }

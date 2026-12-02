@@ -1,6 +1,6 @@
 using System.IO;
+using System.Security.Principal;
 using System.Windows;
-using MyHub.Diagnostics;
 using MyHub.Helpers;
 using MyHub.Services;
 
@@ -8,25 +8,40 @@ namespace MyHub;
 
 public partial class App : Application
 {
-    const string MutexName = "MyHub.SingleInstance.v1";
-    const string ShowEventName = "MyHub.ShowWindow.v1";
+    // Session-local and tied to the user's SID, so other users and sessions can't squat on or
+    // signal our instance (an unprefixed name could collide with another account's MyHub).
+    static readonly string UserTag = WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName;
+    static readonly string MutexName = $@"Local\MyHub.SingleInstance.{UserTag}";
+    static readonly string ShowEventName = $@"Local\MyHub.ShowWindow.{UserTag}";
 
     Mutex? _mutex;
     EventWaitHandle? _showEvent;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         var args = e.Args;
+        string? captureDir = null;
 
+#if DEBUG
+        // Developer checks; compiled out of the installed (Release) build.
         if (args.Contains("--selftest"))
         {
-            DevTools.SelfTest(ArgAfter(args, "--selftest") ?? Path.GetTempPath());
+            Diagnostics.DevTools.SelfTest(ArgAfter(args, "--selftest") ?? Path.GetTempPath());
             Shutdown();
             return;
         }
+        if (args.Contains("--moduletest"))
+        {
+            int i = Array.IndexOf(args, "--moduletest");
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            await Diagnostics.DevTools.ModuleTestAsync(args[i + 1], args[i + 2]);
+            Shutdown();
+            return;
+        }
+        captureDir = ArgAfter(args, "--capture");
+#endif
 
-        string? captureDir = ArgAfter(args, "--capture");
         if (captureDir == null && !EnsureSingleInstance())
         {
             Shutdown();
@@ -48,7 +63,9 @@ public partial class App : Application
         if (args.Contains("--minimized")) window.WindowState = WindowState.Minimized;
         window.Show();
 
-        if (captureDir != null) DevTools.Capture(window, captureDir);
+#if DEBUG
+        if (captureDir != null) Diagnostics.DevTools.Capture(window, captureDir);
+#endif
     }
 
     /// <summary>Only one MyHub runs; launching it again brings the existing window forward.</summary>
@@ -85,7 +102,10 @@ public partial class App : Application
         try
         {
             Directory.CreateDirectory(ConfigService.DataDir);
-            File.AppendAllText(Path.Combine(ConfigService.DataDir, "error.log"), $"[{DateTime.Now:u}] {ex}\n\n");
+            var log = Path.Combine(ConfigService.DataDir, "error.log");
+            // Keep the log bounded so a crash loop can't fill the disk.
+            if (File.Exists(log) && new FileInfo(log).Length > 1024 * 1024) File.Move(log, log + ".old", true);
+            File.AppendAllText(log, $"[{DateTime.Now:u}] {ex}\n\n");
         }
         catch { }
     }

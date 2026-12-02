@@ -28,7 +28,7 @@ public class SearchWidget : WidgetBase
         _box.KeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(_box.Text)) return;
-            Launcher.Open(Engine.Url + Uri.EscapeDataString(_box.Text.Trim()));
+            Launcher.OpenWebPage(Engine.Url + Uri.EscapeDataString(_box.Text.Trim()));
             _box.Text = "";
         };
 

@@ -86,7 +86,8 @@ public static class ThemeService
 
     static ImageSource? LoadImage(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+        // Loaded automatically at startup, so never follow a network path (see PathSafety).
+        if (string.IsNullOrWhiteSpace(path) || PathSafety.IsRemote(path) || !File.Exists(path)) return null;
         if (path == _imgPath) return _img;
         try
         {
