@@ -1,0 +1,124 @@
+<UserControl x:Class="MyHub.Views.Pages.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="34,28,34,48" MaxWidth="940" HorizontalAlignment="Left">
+            <TextBlock Text="Settings" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="Make MyHub yours. Changes apply instantly and save automatically." Style="{StaticResource PageSubtitle}"/>
+
+            <!-- Themes -->
+            <TextBlock Text="Theme" Style="{StaticResource SectionHeader}"/>
+            <WrapPanel x:Name="PresetPanel"/>
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <Button Click="SaveTheme_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE74E;" FontSize="13" Margin="0,0,8,0"/>
+                        <TextBlock Text="Save current look as a theme…"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="Right-click a saved theme to delete it." VerticalAlignment="Center" Margin="14,0,0,0"
+                           FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
+            </StackPanel>
+
+            <!-- Colours -->
+            <TextBlock Text="Colours" Style="{StaticResource SectionHeader}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Quick accent" FontSize="13" Foreground="{DynamicResource SubTextBrush}" Margin="0,0,0,10"/>
+                    <WrapPanel x:Name="AccentPalette" Margin="0,0,0,18"/>
+                    <StackPanel x:Name="ColorRows"/>
+                    <TextBlock Text="Click a swatch to open the colour picker, or type a hex code like #7C8CFF."
+                               FontSize="12" Foreground="{DynamicResource SubTextBrush}" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Appearance -->
+            <TextBlock Text="Appearance" Style="{StaticResource SectionHeader}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,14">
+                        <TextBlock Text="Corner roundness" Width="190" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="RadiusValue" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource SubTextBrush}"/>
+                        <Slider x:Name="RadiusSlider" Minimum="0" Maximum="26" ValueChanged="RadiusSlider_ValueChanged" MaxWidth="420" HorizontalAlignment="Stretch"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,14">
+                        <TextBlock Text="Card opacity" Width="190" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SurfaceValue" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource SubTextBrush}"/>
+                        <Slider x:Name="SurfaceSlider" Minimum="0.3" Maximum="1" ValueChanged="SurfaceSlider_ValueChanged" MaxWidth="420"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Font" Width="190" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                        <WrapPanel x:Name="FontPanel"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,6,0,14">
+                        <TextBlock Text="Background image" Width="190" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Left" Content="Choose…" Click="ChooseBg_Click"/>
+                        <Button DockPanel.Dock="Left" Content="Remove" Margin="8,0,0,0" Click="ClearBg_Click"/>
+                        <TextBlock x:Name="BgName" Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <DockPanel>
+                        <TextBlock Text="Image visibility" Width="190" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="BgOpacityValue" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource SubTextBrush}"/>
+                        <Slider x:Name="BgOpacitySlider" Minimum="0.05" Maximum="1" ValueChanged="BgOpacitySlider_ValueChanged" MaxWidth="420"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- General -->
+            <TextBlock Text="General" Style="{StaticResource SectionHeader}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <TextBlock Text="Your name" Width="190" VerticalAlignment="Center"/>
+                        <TextBox x:Name="NameBox" Width="240" HorizontalAlignment="Left" Tag="Used in the clock greeting" TextChanged="NameBox_TextChanged"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Open on" Width="190" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                        <WrapPanel x:Name="StartPagePanel"/>
+                    </DockPanel>
+                    <CheckBox x:Name="MinimizeBox" Content="Minimise MyHub after launching an app" Click="MinimizeBox_Click"/>
+                    <CheckBox x:Name="HotkeyBox" Content="Bring MyHub to the front with Ctrl + Alt + H" Click="HotkeyBox_Click"/>
+                    <CheckBox x:Name="StartupBox" Content="Start MyHub (minimised) when I sign in to Windows" Click="StartupBox_Click"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Shortcuts -->
+            <TextBlock Text="Start Menu &amp; shortcuts" Style="{StaticResource SectionHeader}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <Button x:Name="StartMenuButton" DockPanel.Dock="Right" MinWidth="200" Click="StartMenuButton_Click"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Start Menu"/>
+                            <TextBlock x:Name="StartMenuStatus" FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <Button x:Name="DesktopButton" DockPanel.Dock="Right" MinWidth="200" Click="DesktopButton_Click"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Desktop"/>
+                            <TextBlock x:Name="DesktopStatus" FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="ExeHint" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SubTextBrush}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Data -->
+            <TextBlock Text="Your data" Style="{StaticResource SectionHeader}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <WrapPanel>
+                        <Button Content="Open data folder" Margin="0,0,8,8" Click="OpenData_Click"/>
+                        <Button Content="Back up settings…" Margin="0,0,8,8" Click="Export_Click"/>
+                        <Button Content="Restore from backup…" Margin="0,0,8,8" Click="Import_Click"/>
+                        <Button Content="Reset dashboard" Margin="0,0,8,8" Click="ResetDashboard_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="DataPath" FontSize="12" Foreground="{DynamicResource SubTextBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="AboutText" Margin="0,28,0,0" FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

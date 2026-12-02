@@ -1,0 +1,102 @@
+<UserControl x:Class="MyHub.Views.Pages.AppsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:m="clr-namespace:MyHub.Models">
+    <Grid Margin="34,28,34,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Grid Width="250">
+                    <TextBox x:Name="SearchBox" Tag="Search apps   (Ctrl+F)" Padding="32,7,9,7"
+                             TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_PreviewKeyDown"/>
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE721;" FontSize="12" Margin="12,0,0,0"
+                               Foreground="{DynamicResource SubTextBrush}" IsHitTestVisible="False"/>
+                </Grid>
+                <Button Margin="10,0,0,0" Click="Import_Click" ToolTip="Pick apps from your Start Menu">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8B5;" FontSize="13" Margin="0,0,8,0"/>
+                        <TextBlock Text="Import"/>
+                    </StackPanel>
+                </Button>
+                <Button Margin="8,0,0,0" Style="{StaticResource AccentButton}" Click="Add_Click" ToolTip="Add a program, file, folder or website (Ctrl+N)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE710;" FontSize="12" Margin="0,0,8,0"/>
+                        <TextBlock Text="Add app"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <StackPanel>
+                <TextBlock Text="Apps" Style="{StaticResource PageTitle}"/>
+                <TextBlock x:Name="CountText" Style="{StaticResource PageSubtitle}"/>
+            </StackPanel>
+        </DockPanel>
+
+        <WrapPanel x:Name="CategoryBar" Grid.Row="1" Margin="0,22,0,6"/>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="-4,0,-14,0" Padding="0,0,14,0">
+            <Grid>
+                <ItemsControl x:Name="AppList" Margin="0,0,0,28" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type m:AppEntry}">
+                            <Button Style="{StaticResource TileButton}" Tag="{Binding}" Click="Tile_Click" ToolTip="{Binding Path}">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Open" Click="Menu_Open" FontWeight="SemiBold"/>
+                                        <MenuItem Header="Run as administrator" Click="Menu_Admin"/>
+                                        <MenuItem Header="Open file location" Click="Menu_Location"/>
+                                        <Separator/>
+                                        <MenuItem Header="Pin to Quick Launch" IsChecked="{Binding Favourite, Mode=OneWay}" Click="Menu_Fav"/>
+                                        <MenuItem Header="Edit…" Click="Menu_Edit"/>
+                                        <MenuItem Header="Remove" Click="Menu_Remove"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid Width="48" Height="48">
+                                        <Border x:Name="Letter" CornerRadius="13" Background="{DynamicResource AccentSoftBrush}" Visibility="Collapsed">
+                                            <TextBlock Text="{Binding Initial}" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Image x:Name="Img" Source="{Binding Converter={StaticResource IconConv}}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <Border Width="18" Height="18" CornerRadius="9" Background="{DynamicResource AccentBrush}"
+                                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-6,-8,0"
+                                                Visibility="{Binding Favourite, Converter={StaticResource BoolToVis}}" ToolTip="Pinned to Quick Launch">
+                                            <TextBlock Text="&#xE718;" Style="{StaticResource Glyph}" FontSize="9" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Grid.Row="1" Text="{Binding Name}" FontSize="12.5" Margin="0,10,0,0" Width="100"
+                                               TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34"/>
+                                </Grid>
+                            </Button>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Source, ElementName=Img}" Value="{x:Null}">
+                                    <Setter TargetName="Letter" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,70,0,0" Visibility="Collapsed">
+                    <TextBlock Text="&#xE71D;" Style="{StaticResource Glyph}" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource SubTextBrush}"/>
+                    <TextBlock x:Name="EmptyTitle" Text="No apps yet" FontSize="18" FontWeight="SemiBold" Margin="0,16,0,4" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="EmptyText" Text="Add apps, import them from the Start Menu, or drag files and shortcuts onto this window."
+                               Foreground="{DynamicResource SubTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="380"/>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

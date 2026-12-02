@@ -1,1 +1,86 @@
 # MyHub
+
+A personal Windows hub: launch all your apps from one place, and keep a dashboard of mini-app widgets.
+
+Built with WPF on .NET 10. It has no third-party dependencies.
+
+## Install
+
+```powershell
+./scripts/install.ps1            # builds, installs C:\Code\MyHub.exe, adds a Start Menu entry, launches
+./scripts/install.ps1 -Desktop   # also adds a desktop shortcut
+./scripts/uninstall.ps1          # removes MyHub.exe and the shortcuts (keeps your settings)
+```
+
+Run `scripts/install.ps1` again at any time to update the installed copy after making changes.
+
+## Project layout
+
+```
+MyHub.sln
+scripts/                 install.ps1, uninstall.ps1, make-icon.ps1 (regenerates the app icon)
+src/MyHub/
+  App.xaml, MainWindow.xaml    startup, single instance, sidebar shell, global hotkey
+  Assets/                      app icon
+  Themes/Styles.xaml           all control styles (colours come from ThemeService at runtime)
+  Models/                      config, app entries, widget configs, themes, first-run defaults
+  Services/                    config storage, theming, icons, launching, shortcuts, Start Menu scan
+  Interop/                     Win32 calls (DWM, hotkey, system stats, shell icons, colour dialog)
+  Controls/                    GridPackPanel (dashboard grid), WidgetHost (widget frame)
+  Helpers/                     UI factory helpers, themed dialogs, converters
+  Views/Pages/                 Dashboard, Apps, Settings
+  Views/Dialogs/               Add widget, Add/edit app, Import from Start Menu
+  Widgets/                     WidgetBase, WidgetRegistry and the built-in widgets
+  Diagnostics/                 --selftest and --capture developer checks
+```
+
+## Features
+
+**Apps**
+- Add any program, shortcut, script, file, folder, or web/`ms-settings:` link (**Add app**, or drag files onto the window).
+- **Import** picks from everything in your Start Menu, including Microsoft Store apps.
+- Categories, search (Ctrl+F, Enter launches the top match), custom icons, arguments, "run as administrator".
+- Right-click an app to pin it to Quick Launch, open its file location, edit or remove it.
+- The sidebar lists your recently launched apps.
+
+**Dashboard widgets**: Clock, Quick Launch, Web Search, Calendar, Weather (Open-Meteo, no key needed),
+System Monitor, Notes, To-Do, Countdown. Drag a widget's top edge to move it. Use ⋯ to resize it
+(1×1, 2×1, 1×2, 2×2, 3×1), rename it or remove it.
+
+**Themes**: 8 presets, every colour editable (with the Windows colour picker), corner roundness,
+card opacity, font, a background image, and saved custom themes. The title bar follows the theme.
+
+**Windows integration**: Start Menu, desktop and start-with-Windows shortcuts (Settings page),
+a single running instance, and **Ctrl+Alt+H** to summon or hide MyHub from anywhere.
+
+## Keyboard
+
+| Keys | Action |
+|---|---|
+| Ctrl+Alt+H | Bring MyHub to the front / minimise it (works anywhere) |
+| Ctrl+F or Ctrl+K | Search apps |
+| Ctrl+N | Add an app |
+| Ctrl+1 / 2 / 3 | Dashboard / Apps / Settings |
+
+## Data
+
+Settings live in `%APPDATA%\MyHub\config.json`. Use **Settings → Your data** to back up and restore it.
+
+## Adding a widget type
+
+1. Create a class in `src/MyHub/Widgets/` that derives from `WidgetBase`. Build its UI in `Initialize()`,
+   save its state with `Set(key, value)`, and add items to its ⋯ menu with `GetMenuItems()`.
+2. Register it in `WidgetRegistry.All`.
+
+## Development
+
+Open `MyHub.sln` in Visual Studio or Rider, or from a terminal:
+
+```powershell
+cd src/MyHub
+dotnet run
+# Checks that don't touch your real settings:
+$env:MYHUB_DATA = "$env:TEMP\myhub-test"
+dotnet run -- --selftest $env:TEMP\myhub-test\out   # services, icons, app scan -> selftest.txt
+dotnet run -- --capture  $env:TEMP\myhub-test\shots # renders each page to PNG
+```

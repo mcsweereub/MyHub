@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>MyHub</AssemblyName>
+    <RootNamespace>MyHub</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>MyHub</Product>
+    <Description>Personal app launcher and dashboard</Description>
+    <ApplicationIcon>Assets\MyHub.ico</ApplicationIcon>
+  </PropertyGroup>
+
+</Project>

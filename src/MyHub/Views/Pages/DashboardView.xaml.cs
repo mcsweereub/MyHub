@@ -1,0 +1,94 @@
+using System.Windows;
+using System.Windows.Controls;
+using MyHub.Controls;
+using MyHub.Helpers;
+using MyHub.Models;
+using MyHub.Services;
+using MyHub.Views.Dialogs;
+using MyHub.Widgets;
+
+namespace MyHub.Views.Pages;
+
+public partial class DashboardView : UserControl
+{
+    public DashboardView()
+    {
+        InitializeComponent();
+        Build();
+    }
+
+    IEnumerable<WidgetHost> Hosts => Board.Children.OfType<WidgetHost>();
+
+    public void Build()
+    {
+        DisposeWidgets();
+        Board.Children.Clear();
+        foreach (var cfg in ConfigService.Current.Widgets.ToList()) AddHost(cfg);
+        UpdateEmpty();
+    }
+
+    public void DisposeWidgets()
+    {
+        foreach (var h in Hosts) h.Widget.Dispose();
+    }
+
+    WidgetHost? AddHost(WidgetConfig cfg)
+    {
+        var info = WidgetRegistry.Find(cfg.Type);
+        if (info == null) return null;
+
+        var widget = info.Create();
+        widget.Config = cfg;
+        try { widget.Initialize(); }
+        catch (Exception ex) { widget.Content = Ui.Text("This widget failed to load: " + ex.Message, 12, "SubTextBrush"); }
+
+        var host = new WidgetHost(cfg, info, widget);
+        host.ReorderRequested += Reorder;
+        host.RemoveRequested += Remove;
+        Board.Children.Add(host);
+        return host;
+    }
+
+    void UpdateEmpty() =>
+        EmptyState.Visibility = Board.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    void AddWidget_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new AddWidgetDialog { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() != true || dlg.Picked == null) return;
+
+        var cfg = new WidgetConfig { Type = dlg.Picked.Type, Size = dlg.Picked.DefaultSize };
+        ConfigService.Current.Widgets.Add(cfg);
+        ConfigService.Save();
+        AddHost(cfg);
+        UpdateEmpty();
+        Dispatcher.BeginInvoke(Scroller.ScrollToEnd, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    void Reorder(WidgetHost src, WidgetHost target)
+    {
+        var list = ConfigService.Current.Widgets;
+        int from = list.IndexOf(src.Config), to = list.IndexOf(target.Config);
+        if (from < 0 || to < 0) return;
+        bool after = from < to;
+
+        list.RemoveAt(from);
+        list.Insert(list.IndexOf(target.Config) + (after ? 1 : 0), src.Config);
+
+        Board.Children.Remove(src);
+        Board.Children.Insert(Board.Children.IndexOf(target) + (after ? 1 : 0), src);
+        ConfigService.Save();
+    }
+
+    void Remove(WidgetHost host)
+    {
+        if (!HubDialog.Confirm(Window.GetWindow(this), $"Remove {host.Info.Title}?",
+                "The widget and anything saved in it will be removed from your dashboard.", "Remove"))
+            return;
+        host.Widget.Dispose();
+        Board.Children.Remove(host);
+        ConfigService.Current.Widgets.Remove(host.Config);
+        ConfigService.Save();
+        UpdateEmpty();
+    }
+}
