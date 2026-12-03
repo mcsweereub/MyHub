@@ -65,7 +65,7 @@
                         <TextBlock Text="Animated background" Width="190" VerticalAlignment="Top" Margin="0,6,0,0"/>
                         <StackPanel>
                             <WrapPanel x:Name="EffectPanel"/>
-                            <TextBlock Text="A generated, slowly moving pattern behind the app. It parts gently around your mouse." FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
+                            <TextBlock Text="A generated, slowly moving pattern behind the app that reacts gently to your mouse. Live weather follows the Weather widget's current conditions." FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SubTextBrush}"/>
                         </StackPanel>
                     </DockPanel>
                     <DockPanel x:Name="EffectStrengthRow" Margin="0,6,0,0">
@@ -93,6 +93,13 @@
                         <StackPanel>
                             <WrapPanel x:Name="ColumnsPanel"/>
                             <TextBlock Text="Your layout stays the same at any window size; widgets scale to fit." FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Widget size" Width="190" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                        <StackPanel>
+                            <WrapPanel x:Name="WidgetSizePanel"/>
+                            <TextBlock Text="How big widgets may grow on large or wide screens. They also shrink to fit the window's height." FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </DockPanel>
                     <CheckBox x:Name="MinimizeBox" Content="Minimise MyHub after launching an app" Click="MinimizeBox_Click"/>

@@ -18,6 +18,8 @@ public class HubConfig
     public string StartPage { get; set; } = "Dashboard";
     /// <summary>Dashboard grid width in cells; widgets scale with the window instead of reflowing.</summary>
     public int DashboardColumns { get; set; } = 5;
+    /// <summary>Largest scale widgets grow to on big windows (1 = their design size).</summary>
+    public double DashboardMaxScale { get; set; } = 1.25;
 
     public double WindowWidth { get; set; } = 1280;
     public double WindowHeight { get; set; } = 820;

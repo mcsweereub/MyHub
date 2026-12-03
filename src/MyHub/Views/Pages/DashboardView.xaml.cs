@@ -14,6 +14,8 @@ public partial class DashboardView : UserControl
     public DashboardView()
     {
         InitializeComponent();
+        // Fit the layout to the visible height too, so wide, short windows don't blow widgets up.
+        Scroller.SizeChanged += (_, _) => Board.FitHeight = Math.Max(0, Scroller.ActualHeight - Board.Margin.Bottom);
         Build();
     }
 
@@ -28,7 +30,11 @@ public partial class DashboardView : UserControl
         UpdateEmpty();
     }
 
-    public void ApplyColumns() => Board.Columns = ConfigService.Current.DashboardColumns;
+    public void ApplyColumns()
+    {
+        Board.Columns = ConfigService.Current.DashboardColumns;
+        Board.MaxScale = ConfigService.Current.DashboardMaxScale;
+    }
 
     public void DisposeWidgets()
     {

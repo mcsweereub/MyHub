@@ -24,7 +24,7 @@
         <ScrollViewer x:Name="Scroller" Grid.Row="1" Margin="0,22,-14,0" Padding="0,0,14,0"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid>
-                <ctl:GridPackPanel x:Name="Board" Margin="0,0,0,34"/>
+                <ctl:GridPackPanel x:Name="Board" Margin="0,0,0,34" HorizontalAlignment="Center" VerticalAlignment="Top"/>
                 <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,80,0,0" Visibility="Collapsed">
                     <TextBlock Text="&#xE71D;" Style="{StaticResource Glyph}" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource SubTextBrush}"/>
                     <TextBlock Text="Your dashboard is empty" FontSize="18" FontWeight="SemiBold" Margin="0,16,0,4" HorizontalAlignment="Center"/>

@@ -218,16 +218,58 @@ public static class DevTools
         }
 
         // Animated background, with and without a (simulated) mouse passing through it.
-        if (ConfigService.Current.Theme.BackgroundEffect == "helix" && FindAll<Controls.HelixBackground>(w).FirstOrDefault() is { } helix)
+        // Every animated background: the layer alone with a simulated mouse, plus timing of its frame work.
+        if (Environment.GetEnvironmentVariable("MYHUB_TEST_BG") == "1" && FindAll<Controls.AnimatedBackground>(w).FirstOrDefault() is { } bg)
         {
-            w.Navigate("Dashboard");
-            await Task.Delay(1500);
-            Render(w, Path.Combine(dir, "Helix.png"));
-            RenderElement(helix, Path.Combine(dir, "Helix-layer.png"));
-            helix.TestMouse = new Point(helix.ActualWidth * 0.55, helix.ActualHeight * 0.52);
-            await Task.Delay(700);
-            RenderElement(helix, Path.Combine(dir, "Helix-layer-mouse.png"));
-            helix.TestMouse = null;
+            var theme = ConfigService.Current.Theme;
+            var before = theme.BackgroundEffect;
+            var report = new System.Text.StringBuilder();
+            w.Navigate("Settings");
+            foreach (var (key, _, _) in Controls.Backgrounds.BackgroundEffects.All)
+            {
+                theme.BackgroundEffect = key;
+                ThemeService.Apply(theme);
+                // Sweep the simulated mouse across, so interactions (ripples, trails, parting) show up.
+                for (int step = 0; step < 22; step++)
+                {
+                    bg.TestMouse = new Point(bg.ActualWidth * (0.35 + step * 0.012), bg.ActualHeight * (0.45 - step * 0.004));
+                    await Task.Delay(100);
+                }
+                RenderElement(bg, Path.Combine(dir, $"Bg-{key}.png"));
+                // Time the effect's own work (step + draw) over 60 frames at the current window size.
+                if (bg.Effect is { } fx)
+                {
+                    var step = new System.Diagnostics.Stopwatch(); var draw = new System.Diagnostics.Stopwatch();
+                    for (int i = 0; i < 60; i++)
+                    {
+                        step.Start(); fx.Advance(1 / 40.0, 100 + i / 40.0, bg.TestMouse); step.Stop();
+                        draw.Start();
+                        var dv = new DrawingVisual();
+                        using (var dc = dv.RenderOpen()) fx.Render(dc, 0.6);
+                        draw.Stop();
+                    }
+                    report.AppendLine($"{key,-14} step {step.Elapsed.TotalMilliseconds / 60:0.00} ms, draw {draw.Elapsed.TotalMilliseconds / 60:0.00} ms at {bg.ActualWidth:0}x{bg.ActualHeight:0}");
+                    // The same effect on a full-width ultrawide.
+                    var big = Controls.Backgrounds.BackgroundEffects.All.First(e => e.Key == key).Create();
+                    big.SetPalette(new Controls.Backgrounds.Palette(Colors.OrangeRed, Colors.White, Color.FromRgb(20, 20, 24)));
+                    big.Resize(3440, 1390);
+                    big.Advance(0.02, 1, null);
+                    step.Reset(); draw.Reset();
+                    for (int i = 0; i < 60; i++)
+                    {
+                        step.Start(); big.Advance(1 / 40.0, 100 + i / 40.0, new Point(1700, 600)); step.Stop();
+                        draw.Start();
+                        var dv = new DrawingVisual();
+                        using (var dc = dv.RenderOpen()) big.Render(dc, 0.6);
+                        draw.Stop();
+                    }
+                    report.AppendLine($"{"",-14} step {step.Elapsed.TotalMilliseconds / 60:0.00} ms, draw {draw.Elapsed.TotalMilliseconds / 60:0.00} ms at 3440x1390 (fps {big.Fps})");
+                }
+            }
+            bg.TestMouse = null;
+            theme.BackgroundEffect = before;
+            ThemeService.Apply(theme);
+            File.WriteAllText(Path.Combine(dir, "bg-timing.txt"), report.ToString());
         }
 
         // The same layout at other window sizes: it should scale, not reflow.
@@ -235,7 +277,7 @@ public static class DevTools
         {
             double ow = w.Width, oh = w.Height;
             w.Navigate("Dashboard");
-            foreach (var (name, cw, ch) in new[] { ("big", 1720.0, 1040.0), ("small", 1020.0, 760.0) })
+            foreach (var (name, cw, ch) in new[] { ("big", 1720.0, 1040.0), ("small", 1020.0, 760.0), ("ultrawide", 3440.0, 1390.0), ("ultrawide-half", 1720.0, 1390.0) })
             {
                 w.Width = cw; w.Height = ch;
                 await Task.Delay(1200);

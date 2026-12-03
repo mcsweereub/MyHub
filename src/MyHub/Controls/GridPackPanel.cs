@@ -29,7 +29,20 @@ public class GridPackPanel : Panel
 
     /// <summary>Smallest scale before columns are dropped (fixed-columns mode).</summary>
     public double MinScale { get; set; } = 0.72;
-    public double MaxScale { get; set; } = 2.2;
+    public static readonly DependencyProperty MaxScaleProperty = DependencyProperty.Register(
+        nameof(MaxScale), typeof(double), typeof(GridPackPanel), new FrameworkPropertyMetadata(1.25, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    /// <summary>Largest scale widgets grow to, however much room there is.</summary>
+    public double MaxScale { get => (double)GetValue(MaxScaleProperty); set => SetValue(MaxScaleProperty, value); }
+
+    public static readonly DependencyProperty FitHeightProperty = DependencyProperty.Register(
+        nameof(FitHeight), typeof(double), typeof(GridPackPanel), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    /// <summary>
+    /// Visible height (fixed-columns mode). Widgets shrink so the whole layout fits it, down to MinScale;
+    /// past that the page scrolls. Stops wide, short windows (ultrawides) blowing widgets up. 0 = width only.
+    /// </summary>
+    public double FitHeight { get => (double)GetValue(FitHeightProperty); set => SetValue(FitHeightProperty, value); }
 
     public static readonly DependencyProperty ColSpanProperty = DependencyProperty.RegisterAttached(
         "ColSpan", typeof(int), typeof(GridPackPanel),
@@ -60,32 +73,45 @@ public class GridPackPanel : Panel
             while (cols > 1 && (width - (cols - 1) * Gap) / cols < DesignUnit * MinScale) cols--;
         }
         else cols = Math.Max(1, (int)Math.Floor((width + Gap) / (MinUnit + Gap)));
-        double unit = Math.Max(60, (width - (cols - 1) * Gap) / cols);
-        if (Columns > 0) unit = Math.Min(unit, DesignUnit * MaxScale);
-        double scale = Columns > 0 ? unit / DesignUnit : 1;
-
+        // Pack first: positions in cells don't depend on the cell size.
         var occupied = new List<bool[]>();
-        _rects.Clear();
+        var cells = new List<(int R, int C, int Cs, int Rs)>();
         int rows = 0;
-
         foreach (UIElement child in InternalChildren)
         {
             int cs = Math.Clamp(GetColSpan(child), 1, cols);
             int rs = Math.Max(1, GetRowSpan(child));
             var (r, c) = FindSlot(occupied, cols, cs, rs);
-
             for (int y = r; y < r + rs; y++)
             {
                 while (occupied.Count <= y) occupied.Add(new bool[cols]);
                 for (int x = c; x < c + cs; x++) occupied[y][x] = true;
             }
+            cells.Add((r, c, cs, rs));
+            rows = Math.Max(rows, r + rs);
+        }
 
-            var rect = new Rect(c * (unit + Gap), r * (unit + Gap),
-                                cs * unit + (cs - 1) * Gap, rs * unit + (rs - 1) * Gap);
+        double unit = Math.Max(60, (width - (cols - 1) * Gap) / cols);
+        if (Columns > 0)
+        {
+            unit = Math.Min(unit, DesignUnit * MaxScale);
+            if (FitHeight > 0 && rows > 0)
+            {
+                double fit = (FitHeight - (rows - 1) * Gap) / rows;
+                unit = Math.Min(unit, Math.Max(fit, DesignUnit * MinScale));
+            }
+        }
+        double scale = Columns > 0 ? unit / DesignUnit : 1;
+
+        _rects.Clear();
+        for (int i = 0; i < InternalChildren.Count; i++)
+        {
+            var child = InternalChildren[i];
+            var (r, c, cs, rs) = cells[i];
+            var rect = new Rect(c * (unit + Gap), r * (unit + Gap), cs * unit + (cs - 1) * Gap, rs * unit + (rs - 1) * Gap);
             if (child is IScalable s) s.SetScale(scale);
             child.Measure(rect.Size);
             _rects.Add(rect);
-            rows = Math.Max(rows, r + rs);
         }
 
         double height = rows == 0 ? 0 : rows * (unit + Gap) - Gap;

@@ -9,7 +9,7 @@
     <Grid Background="{DynamicResource BgBrush}">
         <Image Source="{DynamicResource BgImage}" Stretch="UniformToFill" Opacity="{DynamicResource BgImageOpacity}"
                IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
-        <ctl:HelixBackground/>
+        <ctl:AnimatedBackground/>
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="228"/>

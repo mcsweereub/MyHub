@@ -210,7 +210,7 @@ public class WeatherWidget : WidgetBase
         {
             var url = "https://api.open-meteo.com/v1/forecast" +
                       $"?latitude={loc.Lat.ToString(CultureInfo.InvariantCulture)}&longitude={loc.Lon.ToString(CultureInfo.InvariantCulture)}" +
-                      "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +
+                      "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day" +
                       "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5" +
                       (Fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
             var json = await Http.GetStringAsync(url);
@@ -238,6 +238,9 @@ public class WeatherWidget : WidgetBase
         double wind = cur.GetProperty("wind_speed_10m").GetDouble();
         int hum = (int)cur.GetProperty("relative_humidity_2m").GetDouble();
         var (desc, sym) = Describe(code);
+        // Feeds the "Live weather" background (wind is in km/h unless the widget shows mph).
+        bool isDay = !cur.TryGetProperty("is_day", out var dayProp) || dayProp.GetInt32() == 1;
+        Controls.Backgrounds.WeatherNow.Set(code, isDay, Fahrenheit ? wind * 1.609 : wind);
 
         var now = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var line = new StackPanel { Orientation = Orientation.Horizontal };

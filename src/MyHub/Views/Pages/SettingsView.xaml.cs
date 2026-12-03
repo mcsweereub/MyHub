@@ -175,7 +175,7 @@ public partial class SettingsView : UserControl
             };
             FontPanel.Children.Add(rb);
         }
-        foreach (var (key, label) in new[] { ("none", "None"), ("helix", "Double helix") })
+        foreach (var (key, label) in new[] { ("none", "None") }.Concat(Controls.Backgrounds.BackgroundEffects.All.Select(e => (e.Key, e.Label))))
         {
             var mode = key;
             var rb = new RadioButton { Content = label, GroupName = "BgEffect", Tag = key };
@@ -227,6 +227,19 @@ public partial class SettingsView : UserControl
                 (Window.GetWindow(this) as MainWindow)?.Dashboard.ApplyColumns();
             };
             ColumnsPanel.Children.Add(rb);
+        }
+        foreach (var (label, max) in new[] { ("Compact", 1.0), ("Medium", 1.25), ("Large", 1.5), ("Fill the screen", 2.2) })
+        {
+            var rb = new RadioButton { Content = label, GroupName = "WidgetSize", Tag = max, MinWidth = 44 };
+            rb.Styled("ChipButton");
+            rb.Checked += (_, _) =>
+            {
+                if (_loading) return;
+                ConfigService.Current.DashboardMaxScale = max;
+                ConfigService.Save();
+                (Window.GetWindow(this) as MainWindow)?.Dashboard.ApplyColumns();
+            };
+            WidgetSizePanel.Children.Add(rb);
         }
     }
 
@@ -326,7 +339,7 @@ public partial class SettingsView : UserControl
             EffectValue.Text = $"{T.BackgroundEffectStrength:P0}";
             foreach (RadioButton rb in EffectPanel.Children)
                 rb.IsChecked = (rb.Tag as string) == (T.BackgroundEffect ?? "none");
-            EffectStrengthRow.IsEnabled = T.BackgroundEffect == "helix";
+            EffectStrengthRow.IsEnabled = T.BackgroundEffect is { } fx && fx != "none";
             BgName.Text = string.IsNullOrEmpty(T.BackgroundImage) ? "None" : Path.GetFileName(T.BackgroundImage);
 
             foreach (RadioButton rb in FontPanel.Children)
@@ -335,6 +348,8 @@ public partial class SettingsView : UserControl
                 rb.IsChecked = (rb.Tag as string) == c.StartPage;
             foreach (RadioButton rb in ColumnsPanel.Children)
                 rb.IsChecked = (int)rb.Tag == c.DashboardColumns;
+            foreach (RadioButton rb in WidgetSizePanel.Children)
+                rb.IsChecked = Math.Abs((double)rb.Tag - c.DashboardMaxScale) < 0.01;
 
             NameBox.Text = c.DisplayName;
             MinimizeBox.IsChecked = c.MinimizeOnLaunch;

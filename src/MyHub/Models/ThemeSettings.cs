@@ -16,7 +16,7 @@ public class ThemeSettings
     public string FontFamily { get; set; } = "Segoe UI";
     public string? BackgroundImage { get; set; }
     public double BackgroundImageOpacity { get; set; } = 0.35;
-    /// <summary>Animated generated background: "none" or "helix".</summary>
+    /// <summary>Animated generated background: "none" or a key from BackgroundEffects.All (helix, aurora…).</summary>
     public string BackgroundEffect { get; set; } = "none";
     public double BackgroundEffectStrength { get; set; } = 0.6;
 

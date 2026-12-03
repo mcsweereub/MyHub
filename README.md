@@ -28,7 +28,7 @@ src/MyHub/
   Modules/                     hub modules: manifest validation, backend process host, manager
   Claude/                      Claude Code integration: finding claude.exe, the myhub MCP server and its stdio bridge
   Interop/                     Win32 calls (DWM, hotkey, system stats, shell icons, colour dialog, job object, pseudo console)
-  Controls/                    GridPackPanel (dashboard grid), WidgetHost (widget frame)
+  Controls/                    GridPackPanel (dashboard grid), WidgetHost (widget frame), AnimatedBackground + Backgrounds/ (the generated backgrounds)
   Helpers/                     UI factory helpers, themed dialogs, converters
   Views/Pages/                 Dashboard, Apps, Settings, ModuleView (embedded module UI), ClaudeView (chat)
   Views/Dialogs/               Add widget, Add/edit app, Import from Start Menu
@@ -48,11 +48,11 @@ src/MyHub/
 **Dashboard widgets**: Clock, Quick Launch, Web Search, Calendar, Weather (Open-Meteo, no key needed; background photo of the location from Wikipedia, or your own picture),
 Exchange Rates (ECB daily rates via Frankfurter, no key needed: currency pairs such as NZD → GBP with a trend line, change over 1 week to 1 year, and a converter in the Large size),
 Speed Test (Cloudflare's public speed servers: a speedometer dial during the test, download, upload and latency,
-and a chart of every result over time; optional automatic tests and CSV export), System Monitor (CPU, memory and disk, each with the programs using the most), Notes, To-Do, Countdown. The dashboard keeps a fixed number of columns (Settings → General, default 5): resizing the window scales every widget instead of rearranging them. Downloaded data (forecasts, rates, photos) is cached in `%LOCALAPPDATA%\MyHub\widget-cache` so widgets show their last data immediately, even offline. Drag a widget's top edge to move it. Use ⋯ to resize it
+and a chart of every result over time; optional automatic tests and CSV export), System Monitor (CPU, memory and disk, each with the programs using the most), Notes, To-Do, Countdown. The dashboard keeps a fixed number of columns (Settings → General, default 5): resizing the window scales every widget instead of rearranging them. Widgets also shrink to fit the window's height and stop growing at the **Widget size** limit (Settings → General: Compact, Medium, Large or Fill the screen), so wide screens such as ultrawides centre the dashboard instead of blowing it up. Downloaded data (forecasts, rates, photos) is cached in `%LOCALAPPDATA%\MyHub\widget-cache` so widgets show their last data immediately, even offline. Drag a widget's top edge to move it. Use ⋯ to resize it
 (1×1, 2×1, 1×2, 2×2, 3×1), rename it or remove it.
 
 **Themes**: 8 presets, every colour editable (with the Windows colour picker), corner roundness,
-card opacity, font, a background image, an animated generated background (a slowly turning double helix that parts gently around the mouse; Settings → Appearance), and saved custom themes. The title bar follows the theme.
+card opacity, font, a background image, an animated generated background (Settings → Appearance): double helix, constellation, flow field, topographic lines, aurora, ripple grid, orbits, falling glyphs, Voronoi cells, starfield, or live weather (rain, snow, clouds, fog, storms, stars or sunny motes from the Weather widget's current conditions). Each reacts gently to the mouse. They're built to stay light: each frame's work is a few milliseconds at most, even on an ultrawide; glow and trail effects draw into a small bitmap the GPU scales up; and they slow to ~12 fps behind other windows, pause when minimised, and hold still when Windows animations are off, and saved custom themes. The title bar follows the theme.
 
 **Hub modules**: your own programs with a web UI (for example TheInformantGUI) run *inside* MyHub.
 Click **Add module** in the sidebar (or Settings → Hub modules) and pick the project folder containing
