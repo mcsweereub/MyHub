@@ -4,7 +4,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="34,28,34,48" MaxWidth="940" HorizontalAlignment="Left">
             <TextBlock Text="Settings" Style="{StaticResource PageTitle}"/>
-            <TextBlock Text="Make MyHub yours. Changes apply instantly and save automatically." Style="{StaticResource PageSubtitle}"/>
+            <TextBlock Text="Make MyHub yours. Changes apply instantly and save automatically." Style="{StaticResource PageSubtitle}" Margin="0,3,0,16"/>
 
             <!-- Themes -->
             <TextBlock Text="Theme" Style="{StaticResource SectionHeader}"/>
@@ -172,6 +172,19 @@
                         </StackPanel>
                     </DockPanel>
                     <CheckBox x:Name="ClaudeContinueBox" Content="Carry on the last conversation when the chat starts" Click="ClaudeContinueBox_Click"/>
+
+                    <DockPanel Margin="0,18,0,0">
+                        <ContentControl x:Name="ChatModelHost" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Chat model"/>
+                            <TextBlock FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap"
+                                       Text="What the Claude page uses. You can also switch it from the top of the Claude page."/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock Text="Models for modules" Margin="0,16,0,2"/>
+                    <TextBlock FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap" Margin="0,0,0,6"
+                               Text="When you pick a module at the top of the Claude page, the chat switches to its model. The module's own AI features (Finigan's advice and PDF reading, The Informant's research) use it too; a running module restarts to pick it up."/>
+                    <StackPanel x:Name="ModuleModelsList"/>
                 </StackPanel>
             </Border>
 

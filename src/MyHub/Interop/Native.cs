@@ -74,6 +74,13 @@ internal static class Native
     [DllImport("user32.dll")]
     public static extern int GetSystemMetricsForDpi(int index, uint dpi);
 
+    // ---- Synthesised keys (Win+H opens Windows voice typing) ----
+    public const byte VK_LWIN = 0x5B, VK_H = 0x48;
+    public const uint KEYEVENTF_KEYUP = 0x2;
+
+    [DllImport("user32.dll")]
+    public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
     // ---- Global hotkey ----
     public const int WM_HOTKEY = 0x0312;
     public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;

@@ -141,12 +141,13 @@ public static class ClaudeCode
     }
 
     /// <summary>Executable and arguments for a chat session.</summary>
-    public static (string Exe, List<string> Args)? BuildLaunch(bool continueLast)
+    public static (string Exe, List<string> Args)? BuildLaunch(bool continueLast, string? model = null)
     {
         if (FindExe() is not { } exe) return null;
         // No --add-dir for module folders: Claude Code asks to trust each one again on every start.
         // module_info tells Claude where a module's source is, and it asks before reading there.
         var args = new List<string> { "--mcp-config", WriteMcpConfig(), "--append-system-prompt", SystemNote };
+        if (ClaudeModels.IsValid(model)) { args.Add("--model"); args.Add(model!); }
         // --continue with nothing to continue makes Claude Code exit with an error.
         if (continueLast && HasConversation(WorkingFolder)) args.Add("--continue");
 

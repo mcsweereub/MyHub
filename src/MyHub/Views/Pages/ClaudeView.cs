@@ -45,8 +45,15 @@ public sealed class ClaudeView : UserControl
     readonly StringBuilder _pending = new();
     readonly object _gate = new();
 
+    readonly ModelPicker _modelPicker;
+    readonly TextBlock _moduleLabel;
+
     WebView2? _web;
     bool _pageReady, _initialising;
+    /// <summary>The module you're working on (null = the whole hub): the chat uses the model given to it.</summary>
+    string? _workingOn;
+    /// <summary>The model the running session was started with or last switched to ("" = default).</summary>
+    string _sessionModel = "";
     PseudoConsole? _session;
     short _cols = 100, _rows = 30;
     DateTime _startedAt;
@@ -65,6 +72,39 @@ public sealed class ClaudeView : UserControl
         buttons.Children.Add(Ui.IconButton("\uE838", "Open working folder", () =>
             Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { ClaudeCode.WorkingFolder } })));
         header.Children.Add(buttons);
+
+        // Module and model pickers
+        var pickers = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 0) };
+        DockPanel.SetDock(pickers, Dock.Right);
+        _moduleLabel = Ui.Text("", 12.5);
+        var moduleRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var moduleIcon = Ui.Glyph("", 12, "AccentBrush");
+        moduleIcon.Margin = new Thickness(0, 0, 8, 0);
+        moduleIcon.VerticalAlignment = VerticalAlignment.Center;
+        _moduleLabel.VerticalAlignment = VerticalAlignment.Center;
+        var moduleChevron = Ui.Glyph("", 9, "SubTextBrush");
+        moduleChevron.Margin = new Thickness(8, 1, 0, 0);
+        moduleChevron.VerticalAlignment = VerticalAlignment.Center;
+        moduleRow.Children.Add(moduleIcon);
+        moduleRow.Children.Add(_moduleLabel);
+        moduleRow.Children.Add(moduleChevron);
+        var modulePicker = new Button
+        {
+            Content = moduleRow, Padding = new Thickness(10, 5, 8, 5), VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "What you're working on. Claude switches to the model you gave that module.",
+        };
+        modulePicker.Styled("GhostButton");
+        modulePicker.Click += (_, _) => OpenModuleMenu(modulePicker);
+        _modelPicker = new ModelPicker(
+            () => _workingOn != null ? ClaudeModels.ForModule(_workingOn) ?? "" : ClaudeModels.Chat,
+            id => { if (_workingOn != null) ClaudeModels.SetModule(_workingOn, id); else ClaudeModels.SetChat(id); },
+            () => _workingOn != null ? $"Same as chat ({ClaudeModels.Label(ClaudeModels.Chat)})" : "Claude Code default",
+            () => _workingOn != null ? $"Model for {ModuleName(_workingOn)}" : "Model for the chat")
+        { ToolTip = "Switch Claude's model" };
+        pickers.Children.Add(modulePicker);
+        pickers.Children.Add(_modelPicker);
+        header.Children.Add(pickers);
+        RefreshModuleLabel();
 
         var icon = Ui.Glyph("\uE8BD", 16, "AccentBrush");
         icon.VerticalAlignment = VerticalAlignment.Center;
@@ -105,6 +145,8 @@ public sealed class ClaudeView : UserControl
         actions.Children.Add(ActionChip("\uE8C7", "Import a bank statement to Finigan", ImportStatement));
         actions.Children.Add(ActionChip("\uE9D2", "Summarise my spending this month", () =>
             Send("Using Finigan through the myhub tools, summarise my spending this month by category and point out anything unusual.")));
+        if (Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills", "momentum")))
+            actions.Children.Add(ActionChip("\uE720", "Log habits by voice", () => StartDictation("Habit update: ")));
         actions.Children.Add(ActionChip("\uE946", "What can you do in MyHub?", () =>
             Send("What can you do in MyHub? List the modules and apps you can reach and give me a few ideas.")));
 
@@ -129,15 +171,29 @@ public sealed class ClaudeView : UserControl
 
         var attach = Ui.IconButton("\uE723", "Attach files", PickFiles);
         attach.VerticalAlignment = VerticalAlignment.Bottom;
-        var send = new Button { Content = Ui.Glyph("\uE724", 15, "OnAccentBrush"), ToolTip = "Send (Enter)", Width = 38, Height = 34, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 0) };
+        var mic = Ui.IconButton("\uE720", "Dictate (Windows voice typing, Win+H). Click again to stop.", () => StartDictation());
+        mic.VerticalAlignment = VerticalAlignment.Bottom;
+        mic.Margin = new Thickness(0, 0, 0, 1);
+        // No padding: the button's default padding left too little room and clipped the arrow's tip.
+        var arrow = Ui.Glyph("\uE724", 14, "OnAccentBrush");
+        arrow.HorizontalAlignment = HorizontalAlignment.Center;
+        arrow.VerticalAlignment = VerticalAlignment.Center;
+        var send = new Button
+        {
+            Content = arrow, ToolTip = "Send (Enter)", Width = 38, Height = 34, Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 0, 0),
+        };
         send.Styled("AccentButton");
         send.Click += (_, _) => SendComposer();
 
         var composerRow = new DockPanel();
         DockPanel.SetDock(attach, Dock.Left);
         DockPanel.SetDock(send, Dock.Right);
+        DockPanel.SetDock(mic, Dock.Right);
         composerRow.Children.Add(attach);
         composerRow.Children.Add(send);
+        composerRow.Children.Add(mic);
         inputGrid.Margin = new Thickness(6, 0, 4, 0);
         composerRow.Children.Add(inputGrid);
 
@@ -178,6 +234,12 @@ public sealed class ClaudeView : UserControl
         _flush = new DispatcherTimer(DispatcherPriority.Render, Dispatcher) { Interval = TimeSpan.FromMilliseconds(16) };
         _flush.Tick += (_, _) => Flush();
         ThemeService.ThemeChanged += () => Dispatcher.BeginInvoke(SendTheme);
+        ClaudeModels.Changed += () => Dispatcher.BeginInvoke(() => { _modelPicker.Refresh(); ApplyModel(); });
+        ModuleManager.ModulesChanged += () => Dispatcher.BeginInvoke(() =>
+        {
+            if (_workingOn != null && ConfigService.Current.Modules.All(m => m.Id != _workingOn)) { _workingOn = null; ApplyModel(); }
+            RefreshModuleLabel();
+        });
         Application.Current.Exit += (_, _) => _session?.Dispose();
         UpdateStatus();
     }
@@ -226,7 +288,8 @@ public sealed class ClaudeView : UserControl
     void StartSession(bool continueLast)
     {
         if (_session != null) return;
-        if (ClaudeCode.BuildLaunch(continueLast) is not { } launch)
+        var model = ClaudeModels.ChatFor(_workingOn);
+        if (ClaudeCode.BuildLaunch(continueLast, model) is not { } launch)
         {
             ShowOverlay("Claude Code wasn't found", "Set its location in Settings → Claude.", "Look again", Activate);
             return;
@@ -238,6 +301,7 @@ public sealed class ClaudeView : UserControl
             env["TERM_PROGRAM"] = "MyHub";
             var s = PseudoConsole.Start(launch.Exe, launch.Args, ClaudeCode.WorkingFolder, env, _cols, _rows);
             _startedAt = DateTime.UtcNow;
+            _sessionModel = model;
             s.Output += text => { lock (_gate) _pending.Append(text); };
             s.Exited += code => Dispatcher.BeginInvoke(() => OnExited(s, code));
             _session = s;
@@ -284,6 +348,65 @@ public sealed class ClaudeView : UserControl
     {
         _status.Text = _session != null ? $"Running in {ClaudeCode.WorkingFolder}" : "Not running";
         _interrupt.IsEnabled = _session != null;
+    }
+
+    // ---------- models ----------
+
+    static string ModuleName(string id) => ConfigService.Current.Modules.FirstOrDefault(m => m.Id == id)?.Name ?? id;
+
+    void RefreshModuleLabel() => _moduleLabel.Text = _workingOn == null ? "All of MyHub" : ModuleName(_workingOn);
+
+    void OpenModuleMenu(Button anchor)
+    {
+        var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        menu.Items.Add(new MenuItem { Header = "Working on", IsEnabled = false });
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Ui.Item("All of MyHub", () => SetWorkingOn(null), _workingOn == null));
+        foreach (var m in ConfigService.Current.Modules)
+        {
+            var id = m.Id;
+            var model = ClaudeModels.ForModule(id);
+            menu.Items.Add(Ui.Item(model != null ? $"{m.Name}  ·  {ClaudeModels.Label(model)}" : m.Name, () => SetWorkingOn(id), _workingOn == id));
+        }
+        if (ConfigService.Current.Modules.Count == 0) menu.Items.Add(new MenuItem { Header = "No modules added yet", IsEnabled = false });
+        menu.IsOpen = true;
+    }
+
+    void SetWorkingOn(string? moduleId)
+    {
+        _workingOn = moduleId;
+        RefreshModuleLabel();
+        _modelPicker.Refresh();
+        ApplyModel();
+    }
+
+    /// <summary>Switches the running session to the model for what you're working on (with /model), if it differs.</summary>
+    void ApplyModel()
+    {
+        var model = ClaudeModels.ChatFor(_workingOn);
+        if (_session is not { } s || model == _sessionModel) return;
+        _sessionModel = model;
+        // Typed rather than pasted, so Claude Code treats it as a command. Ids are validated: no control characters.
+        s.Write("/model " + (model.Length > 0 ? model : "default"));
+        _ = Task.Delay(120).ContinueWith(_ => s.Write("\r"));
+    }
+
+    // ---------- dictation ----------
+
+    /// <summary>Puts the cursor in the message box and opens Windows voice typing (Win+H) there.</summary>
+    async void StartDictation(string? prefix = null)
+    {
+        if (prefix != null && !_input.Text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            _input.Text = prefix + _input.Text;
+        _input.Focus();
+        Keyboard.Focus(_input);
+        _input.CaretIndex = _input.Text.Length;
+        // Let the click finish and focus settle, or voice typing opens without a text box to type into.
+        await Task.Delay(80);
+        Native.keybd_event(Native.VK_LWIN, 0, 0, UIntPtr.Zero);
+        Native.keybd_event(Native.VK_H, 0, 0, UIntPtr.Zero);
+        Native.keybd_event(Native.VK_H, 0, Native.KEYEVENTF_KEYUP, UIntPtr.Zero);
+        Native.keybd_event(Native.VK_LWIN, 0, Native.KEYEVENTF_KEYUP, UIntPtr.Zero);
     }
 
     void WriteNote(string text) => Post(new { t = "o", d = $"\r\n\x1b[2m{text}\x1b[0m\r\n" });

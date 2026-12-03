@@ -36,7 +36,7 @@
             </StackPanel>
         </DockPanel>
 
-        <WrapPanel x:Name="CategoryBar" Grid.Row="1" Margin="0,22,0,6"/>
+        <WrapPanel x:Name="CategoryBar" Grid.Row="1" Margin="0,38,0,6"/>
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="-4,0,-14,0" Padding="0,0,14,0">
             <Grid>

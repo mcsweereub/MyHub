@@ -30,6 +30,8 @@ public sealed class ModuleHost
     public ModuleState State { get; private set; } = ModuleState.Stopped;
     public string Message { get; private set; } = "";
     public int Port { get; private set; }
+    /// <summary>The Claude model passed to the running backend (HUB_CLAUDE_MODEL), or null.</summary>
+    public string? StartedModel { get; private set; }
 
     /// <summary>The current session token. Only ever kept in memory.</summary>
     public string Token { get; private set; } = "";
@@ -98,6 +100,10 @@ public sealed class ModuleHost
             foreach (var a in m.Command.Skip(1)) psi.ArgumentList.Add(Fill(a));
             foreach (var k in new[] { "HUB_TOKEN", "HUB_ORIGIN", "HUB_PORT" }) psi.Environment.Remove(k);
             foreach (var (k, v) in m.Env) psi.Environment[k] = Fill(v, allowToken: true);
+            // The Claude model you gave this module in MyHub, for its own AI features (absent = its own setting).
+            StartedModel = Claude.ClaudeModels.ForModule(Entry.Id);
+            psi.Environment.Remove(Claude.ClaudeModels.EnvVar);
+            if (StartedModel != null) psi.Environment[Claude.ClaudeModels.EnvVar] = StartedModel;
             psi.Environment.TryAdd("PYTHONUNBUFFERED", "1");
 
             OpenLog(m);

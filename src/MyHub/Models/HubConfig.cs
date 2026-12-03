@@ -83,4 +83,12 @@ public class ClaudeSettings
     public string WorkingFolder { get; set; } = "";
     /// <summary>Continue the previous conversation when the chat starts.</summary>
     public bool ContinueLast { get; set; } = true;
+    /// <summary>Model for the chat (a Claude model id); empty = Claude Code's own default.</summary>
+    public string Model { get; set; } = "";
+    /// <summary>
+    /// Model given to each module (by module id). The chat switches to it when you pick that module, and the
+    /// module's backend gets it as HUB_CLAUDE_MODEL for its own AI features. Missing = the chat model in the
+    /// chat, and the module's own setting in the module.
+    /// </summary>
+    public Dictionary<string, string> ModuleModels { get; set; } = new();
 }

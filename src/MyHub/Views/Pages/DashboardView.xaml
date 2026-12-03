@@ -18,7 +18,7 @@
             <TextBlock Text="Dashboard" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
         </DockPanel>
 
-        <ScrollViewer x:Name="Scroller" Grid.Row="1" Margin="0,22,-34,0" Padding="0,0,34,0"
+        <ScrollViewer x:Name="Scroller" Grid.Row="1" Margin="0,38,-34,0" Padding="0,0,34,0"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid>
                 <ctl:GridPackPanel x:Name="Board" Margin="0,0,0,34" HorizontalAlignment="Center" VerticalAlignment="Top"/>

@@ -192,6 +192,9 @@ public static class DevTools
             Log($"Remote icon/resolve refused: {(iconRefused ? "pass" : "FAIL")}");
 
             Log("Widgets registered: " + string.Join(", ", Widgets.WidgetRegistry.All.Select(w => w.Type)));
+            TuyaTest.Run(Log);
+            var sealedKey = Widgets.LightsWidget.Protect("0123456789abcdef");
+            Log($"Lights key storage: {(Widgets.LightsWidget.Unprotect(sealedKey) == "0123456789abcdef" && !sealedKey.Contains("0123") ? "pass" : "FAIL")}");
             Log("OK");
         }
         catch (Exception ex) { Log("FAILED: " + ex); }
@@ -218,6 +221,35 @@ public static class DevTools
             w.Navigate(page);
             await Task.Delay(900);
             Render(w, Path.Combine(dir, page + ".png"));
+        }
+
+        // Claude page chrome (header pickers, composer buttons) without starting Claude Code: the view is built
+        // but never activated, so no browser or session starts. The model menu is opened to check it too.
+        if (Environment.GetEnvironmentVariable("MYHUB_TEST_CLAUDE") == "1")
+        {
+            var cv = new Views.Pages.ClaudeView();
+            var host = new System.Windows.Controls.Border { Child = cv, Width = 1100, Height = 640 };
+            host.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "WindowBrush");
+            host.Measure(new Size(1100, 640));
+            host.Arrange(new Rect(0, 0, 1100, 640));
+            host.UpdateLayout();
+            var rtb = new RenderTargetBitmap(1100, 640, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(host);
+            SavePng(rtb, Path.Combine(dir, "Claude.png"));
+            var send = FindAll<System.Windows.Controls.Button>(cv).First(b => (b.ToolTip as string)?.StartsWith("Send") == true);
+            var glyph = FindAll<System.Windows.Controls.TextBlock>(send).First();
+            var at = glyph.TranslatePoint(new Point(0, 0), send);
+            File.WriteAllText(Path.Combine(dir, "claude.txt"),
+                $"send {send.ActualWidth}x{send.ActualHeight}; arrow {glyph.ActualWidth:F1}x{glyph.ActualHeight:F1} at {at.X:F1},{at.Y:F1}\n" +
+                $"chat model: {Claude.ClaudeModels.Chat}; finigan: {Claude.ClaudeModels.ForModule("finigan")}; chat for finigan: {Claude.ClaudeModels.ChatFor("finigan")}; for momentum: {Claude.ClaudeModels.ChatFor("momentum")}\n");
+            w.Navigate("Settings");
+            await Task.Delay(700);
+            if (FindAll<Views.Pages.SettingsView>(w).FirstOrDefault()?.FindName("ModuleModelsList") is FrameworkElement list)
+            {
+                list.BringIntoView(new Rect(0, 0, 10, list.ActualHeight + 120));
+                await Task.Delay(500);
+                Render(w, Path.Combine(dir, "Settings-claude.png"));
+            }
         }
 
         // Wheel scrolling: small touchpad-style events should move a little, a mouse notch about 48px, and both glide.
@@ -295,7 +327,6 @@ public static class DevTools
                     await Task.Delay(100);
                 }
                 RenderElement(bg, Path.Combine(dir, $"Bg-{key}.png"));
-                // Time the effect's own work (step + draw) over 60 frames at the current window size.
                 if (bg.Effect is { } fx)
                 {
                     var step = new System.Diagnostics.Stopwatch(); var draw = new System.Diagnostics.Stopwatch();

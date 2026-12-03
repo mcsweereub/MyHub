@@ -70,6 +70,26 @@ public partial class SettingsView : UserControl
         ClaudeExeReset.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
         ClaudeFolderStatus.Text = Claude.ClaudeCode.WorkingFolder + "  (changes apply to new chats)";
         ClaudeContinueBox.IsChecked = c.ContinueLast;
+        BuildModelPickers();
+    }
+
+    void BuildModelPickers()
+    {
+        ChatModelHost.Content = new Claude.ModelPicker(() => Claude.ClaudeModels.Chat, Claude.ClaudeModels.SetChat, () => "Claude Code default");
+        ModuleModelsList.Children.Clear();
+        foreach (var m in ConfigService.Current.Modules)
+        {
+            var id = m.Id;
+            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var picker = new Claude.ModelPicker(() => Claude.ClaudeModels.ForModule(id) ?? "", v => Claude.ClaudeModels.SetModule(id, v),
+                () => "Same as chat / its own setting");
+            DockPanel.SetDock(picker, Dock.Right);
+            row.Children.Add(picker);
+            row.Children.Add(new TextBlock { Text = m.Name, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
+            ModuleModelsList.Children.Add(row);
+        }
+        if (ConfigService.Current.Modules.Count == 0)
+            ModuleModelsList.Children.Add(new TextBlock { Text = "No modules added yet.", FontSize = 12, Opacity = 0.7 });
     }
 
     void ClaudeExe_Click(object sender, RoutedEventArgs e)

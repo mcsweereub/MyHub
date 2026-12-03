@@ -21,6 +21,7 @@ public static class WidgetRegistry
         new WidgetInfo("deals", "Flight Deals", "", "The best current deals from your Dealer module.", "Tall", () => new DealsWidget()),
         new WidgetInfo("modules", "Module Status", "", "Your hub modules: running or not, with start and stop.", "Small", () => new ModuleStatusWidget()),
         new WidgetInfo("ports", "Docker & Ports", "", "Running containers and the ports programs are listening on.", "Tall", () => new PortsWidget()),
+        new WidgetInfo("lights", "Smart Lights", "", "Calex / Smart Life bulbs on your Wi-Fi: on, off, brightness and colour.", "Tall", () => new LightsWidget()),
         new WidgetInfo("system", "System Monitor", "", "CPU, memory and disk usage.", "Small", () => new SystemWidget()),
         new WidgetInfo("notes", "Notes", "", "A scratchpad that saves as you type.", "Tall", () => new NotesWidget()),
         new WidgetInfo("todo", "To-Do", "", "A simple checklist.", "Tall", () => new TodoWidget()),

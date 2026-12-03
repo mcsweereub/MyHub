@@ -82,15 +82,38 @@ public sealed class Helix2Effect : BgEffect
     /// <summary>Perspective along the spiral: 0 = far (bottom left), 1 = near (top right).</summary>
     static double Scale(double u) => 0.3 + 2.25 * Math.Pow(u, 1.5);
 
-    Point Axis(double u)
+    // How high the near end aims (share of the height), worked out per window size.
+    double _endY = 0;
+
+    /// <summary>Where the middle of the spiral's bright near end sits: two-thirds of the way up.</summary>
+    const double MiddleAt = 1 / 3.0;
+
+    /// <summary>The middle of the biggest bright loop (the strands fade out soon after).</summary>
+    const double NearEnd = 0.8;
+
+    Point Axis(double u) => Axis(u, _endY);
+
+    Point Axis(double u, double endY)
     {
         // Far end compressed, near end stretched, like a road running toward the camera.
         double e = Math.Pow(u, 1.45);
         var a = new Point(W * 0.02, H * 1.02);
-        var b = new Point(W * 1.08, H * -0.12);
+        var b = new Point(W * 1.08, H * endY);
         // A gentle curve so it sweeps rather than runs dead straight.
         double bow = Math.Sin(u * Math.PI) * H * 0.08;
         return new Point(a.X + (b.X - a.X) * e - bow * 0.3, a.Y + (b.Y - a.Y) * e + bow);
+    }
+
+    /// <summary>
+    /// Tilts the spiral (keeping its far end in the bottom left) so the centre line of its bright near end
+    /// sits at <see cref="MiddleAt"/>, whatever the window's shape.
+    /// </summary>
+    protected override void OnResize()
+    {
+        if (W <= 0 || H <= 0) return;
+        // Axis(u).Y is a.Y + (endY·H − a.Y)·e + bow, so solve that for endY directly.
+        double e = Math.Pow(NearEnd, 1.45), aY = H * 1.02, bow = Math.Sin(NearEnd * Math.PI) * H * 0.08;
+        _endY = ((H * MiddleAt - bow - aY) / e + aY) / H;
     }
 
     protected override void Step(double dt)
