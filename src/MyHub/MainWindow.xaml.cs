@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using MyHub.Helpers;
 using MyHub.Interop;
 using MyHub.Modules;
@@ -46,6 +47,8 @@ public partial class MainWindow : Window
             SetHotkey(c.HotkeyEnabled);
         };
         Closing += OnClosing;
+        StateChanged += (_, _) => UpdateMaximized();
+        Loaded += (_, _) => UpdateMaximized();
         PreviewKeyDown += OnPreviewKeyDown;
         ConfigService.AppsChanged += RefreshRecent;
         ModuleManager.ModulesChanged += RefreshModules;
@@ -246,13 +249,71 @@ public partial class MainWindow : Window
 
     IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == Native.WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+        switch (msg)
         {
-            if (IsActive && WindowState != WindowState.Minimized) WindowState = WindowState.Minimized;
-            else Summon();
-            handled = true;
+            case Native.WM_HOTKEY when wParam.ToInt32() == HotkeyId:
+                if (IsActive && WindowState != WindowState.Minimized) WindowState = WindowState.Minimized;
+                else Summon();
+                handled = true;
+                break;
+
+            // Our maximise button reports itself to Windows as a maximise button, so hovering it shows
+            // Windows 11's Snap layouts. Windows then owns its mouse input, so hover and click are handled here.
+            case Native.WM_NCHITTEST when OverMaxButton(lParam):
+                handled = true;
+                return Native.HTMAXBUTTON;
+            case Native.WM_NCMOUSEMOVE:
+                MaxButton.Tag = wParam.ToInt32() == Native.HTMAXBUTTON ? "hover" : null;
+                break;
+            case Native.WM_NCMOUSELEAVE:
+                MaxButton.Tag = null;
+                break;
+            case Native.WM_NCLBUTTONDOWN when wParam.ToInt32() == Native.HTMAXBUTTON:
+                handled = true;
+                break;
+            case Native.WM_NCLBUTTONUP when wParam.ToInt32() == Native.HTMAXBUTTON:
+                handled = true;
+                MaxButton.Tag = null;
+                ToggleMaximized();
+                break;
         }
         return IntPtr.Zero;
+    }
+
+    bool OverMaxButton(IntPtr lParam)
+    {
+        if (!MaxButton.IsVisible) return false;
+        long v = lParam.ToInt64();
+        var screen = new Point((short)(v & 0xFFFF), (short)((v >> 16) & 0xFFFF));
+        try
+        {
+            var p = MaxButton.PointFromScreen(screen);
+            return p.X >= 0 && p.Y >= 0 && p.X < MaxButton.ActualWidth && p.Y < MaxButton.ActualHeight;
+        }
+        catch (InvalidOperationException) { return false; }
+    }
+
+    void MinimizeButton_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    void MaxButton_Click(object sender, RoutedEventArgs e) => ToggleMaximized();
+    void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    void ToggleMaximized() =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    /// <summary>
+    /// A maximised borderless window hangs off every screen edge by the resize frame, so pad the
+    /// content back in by that much. Also swaps the maximise/restore icon.
+    /// </summary>
+    void UpdateMaximized()
+    {
+        bool max = WindowState == WindowState.Maximized;
+        MaxButton.Content = max ? "" : "";
+        MaxButton.ToolTip = max ? "Restore" : "Maximise";
+        if (!max) { Root.Margin = new Thickness(0); return; }
+        var dpi = VisualTreeHelper.GetDpi(this);
+        uint ppi = (uint)Math.Round(dpi.PixelsPerInchX);
+        double px = Native.GetSystemMetricsForDpi(Native.SM_CXSIZEFRAME, ppi) + Native.GetSystemMetricsForDpi(Native.SM_CXPADDEDBORDER, ppi);
+        Root.Margin = new Thickness(px / dpi.DpiScaleX);
     }
 
     void OnPreviewKeyDown(object sender, KeyEventArgs e)

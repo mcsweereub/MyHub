@@ -241,6 +241,19 @@ public partial class SettingsView : UserControl
             };
             WidgetSizePanel.Children.Add(rb);
         }
+        foreach (var (label, share) in new[] { ("None", 0.0), ("Small", 0.05), ("Medium", 0.1), ("Large", 0.15), ("Extra large", 0.22) })
+        {
+            var rb = new RadioButton { Content = label, GroupName = "SideSpace", Tag = share, MinWidth = 44 };
+            rb.Styled("ChipButton");
+            rb.Checked += (_, _) =>
+            {
+                if (_loading) return;
+                ConfigService.Current.DashboardSideSpace = share;
+                ConfigService.Save();
+                (Window.GetWindow(this) as MainWindow)?.Dashboard.ApplySideSpace();
+            };
+            SideSpacePanel.Children.Add(rb);
+        }
     }
 
     void BuildPresets()
@@ -350,6 +363,8 @@ public partial class SettingsView : UserControl
                 rb.IsChecked = (int)rb.Tag == c.DashboardColumns;
             foreach (RadioButton rb in WidgetSizePanel.Children)
                 rb.IsChecked = Math.Abs((double)rb.Tag - c.DashboardMaxScale) < 0.01;
+            foreach (RadioButton rb in SideSpacePanel.Children)
+                rb.IsChecked = Math.Abs((double)rb.Tag - c.DashboardSideSpace) < 0.01;
 
             NameBox.Text = c.DisplayName;
             MinimizeBox.IsChecked = c.MinimizeOnLaunch;

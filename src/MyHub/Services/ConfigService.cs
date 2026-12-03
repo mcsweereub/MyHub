@@ -71,6 +71,7 @@ public static class ConfigService
         cfg.Modules ??= new();
         cfg.Claude ??= new();
         cfg.DashboardColumns = Math.Clamp(cfg.DashboardColumns, 2, 10);
+        cfg.DashboardSideSpace = double.IsFinite(cfg.DashboardSideSpace) ? Math.Clamp(cfg.DashboardSideSpace, 0, 0.3) : 0;
         cfg.DashboardMaxScale = double.IsFinite(cfg.DashboardMaxScale) ? Math.Clamp(cfg.DashboardMaxScale, 0.8, 2.2) : 1.25;
         foreach (var w in cfg.Widgets) w.Settings ??= new();
         return cfg;

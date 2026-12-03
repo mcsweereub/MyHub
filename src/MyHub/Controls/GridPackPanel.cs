@@ -38,9 +38,12 @@ public class GridPackPanel : Panel
     public static readonly DependencyProperty FitHeightProperty = DependencyProperty.Register(
         nameof(FitHeight), typeof(double), typeof(GridPackPanel), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
+    /// <summary>Rows of cells that should fit in the visible height (caps cell size on wide, short windows).</summary>
+    public const int VisibleRows = 3;
+
     /// <summary>
-    /// Visible height (fixed-columns mode). Widgets shrink so the whole layout fits it, down to MinScale;
-    /// past that the page scrolls. Stops wide, short windows (ultrawides) blowing widgets up. 0 = width only.
+    /// Visible height (fixed-columns mode). A cell is never taller than a third of it (down to MinScale),
+    /// whatever the number of widgets; extra rows scroll. 0 = size from the width only.
     /// </summary>
     public double FitHeight { get => (double)GetValue(FitHeightProperty); set => SetValue(FitHeightProperty, value); }
 
@@ -95,9 +98,11 @@ public class GridPackPanel : Panel
         if (Columns > 0)
         {
             unit = Math.Min(unit, DesignUnit * MaxScale);
-            if (FitHeight > 0 && rows > 0)
+            // A cell is at most about a third of the visible height, so wide, short windows don't blow
+            // widgets up. It doesn't depend on how many widgets there are: adding more just scrolls.
+            if (FitHeight > 0)
             {
-                double fit = (FitHeight - (rows - 1) * Gap) / rows;
+                double fit = (FitHeight - (VisibleRows - 1) * Gap) / VisibleRows;
                 unit = Math.Min(unit, Math.Max(fit, DesignUnit * MinScale));
             }
         }

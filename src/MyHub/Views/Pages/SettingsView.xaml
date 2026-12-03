@@ -102,6 +102,13 @@
                             <TextBlock Text="How big widgets may grow on large or wide screens. They also shrink to fit the window's height." FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </DockPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Space either side" Width="190" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                        <StackPanel>
+                            <WrapPanel x:Name="SideSpacePanel"/>
+                            <TextBlock Text="Empty space to the left and right of the dashboard. Widgets get narrower to make room." FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
                     <CheckBox x:Name="MinimizeBox" Content="Minimise MyHub after launching an app" Click="MinimizeBox_Click"/>
                     <CheckBox x:Name="HotkeyBox" Content="Bring MyHub to the front with Ctrl + Alt + H" Click="HotkeyBox_Click"/>
                     <CheckBox x:Name="StartupBox" Content="Start MyHub (minimised) when I sign in to Windows" Click="StartupBox_Click"/>

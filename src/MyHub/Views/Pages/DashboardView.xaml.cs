@@ -15,8 +15,19 @@ public partial class DashboardView : UserControl
     {
         InitializeComponent();
         // Fit the layout to the visible height too, so wide, short windows don't blow widgets up.
-        Scroller.SizeChanged += (_, _) => Board.FitHeight = Math.Max(0, Scroller.ActualHeight - Board.Margin.Bottom);
+        Scroller.SizeChanged += (_, _) =>
+        {
+            Board.FitHeight = Math.Max(0, Scroller.ActualHeight - Board.Margin.Bottom);
+            ApplySideSpace();
+        };
         Build();
+    }
+
+    /// <summary>Extra empty space either side of the widgets, as a share of the page width (Settings → General).</summary>
+    public void ApplySideSpace()
+    {
+        double side = Math.Max(0, Scroller.ActualWidth - 34) * ConfigService.Current.DashboardSideSpace;
+        Board.Margin = new Thickness(side, 0, side, 34);
     }
 
     IEnumerable<WidgetHost> Hosts => Board.Children.OfType<WidgetHost>();
@@ -33,6 +44,7 @@ public partial class DashboardView : UserControl
     public void ApplyColumns()
     {
         Board.Columns = ConfigService.Current.DashboardColumns;
+        ApplySideSpace();
         Board.MaxScale = ConfigService.Current.DashboardMaxScale;
     }
 

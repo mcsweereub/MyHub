@@ -20,6 +20,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        SmoothScroll.Register();
         var args = e.Args;
         string? captureDir = null;
 

@@ -122,6 +122,9 @@ public static class DevTools
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
+    static string WinSize(IntPtr h) { GetWindowRect(h, out var r); GetClientRect(h, out var c); return $"{r.Right - r.Left}x{r.Bottom - r.Top} (client {c.Right}x{c.Bottom})"; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
@@ -215,6 +218,62 @@ public static class DevTools
             w.Navigate(page);
             await Task.Delay(900);
             Render(w, Path.Combine(dir, page + ".png"));
+        }
+
+        // Wheel scrolling: small touchpad-style events should move a little, a mouse notch about 48px, and both glide.
+        if (Environment.GetEnvironmentVariable("MYHUB_TEST_SCROLL") == "1")
+        {
+            w.Navigate("Dashboard");
+            await Task.Delay(500);
+            var sv = w.Dashboard.Scroller;
+            var target = FindAll<Controls.WidgetHost>(w).First();
+            async Task<string> Wheel(int delta, int count)
+            {
+                sv.ScrollToVerticalOffset(0);
+                await Task.Delay(300);
+                for (int i = 0; i < count; i++)
+                {
+                    var ev = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, delta)
+                        { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+                    target.RaiseEvent(ev);
+                    await Task.Delay(8);
+                }
+                await Task.Delay(40);
+                double mid = sv.VerticalOffset;
+                await Task.Delay(700);
+                return $"{count} x {-delta}: {mid:0} px mid-glide, {sv.VerticalOffset:0} px settled (of {sv.ScrollableHeight:0})";
+            }
+            var lines = new List<string> { await Wheel(-10, 5), await Wheel(-120, 1), await Wheel(-120, 3) };
+            File.WriteAllLines(Path.Combine(dir, "scroll.txt"), lines);
+        }
+
+        // Custom title bar: Windows must see our maximise button as one (for Snap layouts), and the
+        // strip beside it as a draggable caption. Also a real screen grab, since the frame isn't in the visual tree.
+        if (Environment.GetEnvironmentVariable("MYHUB_TEST_CHROME") == "1")
+        {
+            w.Navigate("Dashboard");
+            await Task.Delay(500);
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            int Hit(Point screen) => (int)SendMessage(hwnd, 0x0084, IntPtr.Zero, (IntPtr)(((int)screen.Y << 16) | ((int)screen.X & 0xFFFF)));
+            var max = w.MaxButton.PointToScreen(new Point(w.MaxButton.ActualWidth / 2, w.MaxButton.ActualHeight / 2));
+            var strip = w.MaxButton.PointToScreen(new Point(-300, 16));
+            var page = w.MaxButton.PointToScreen(new Point(-300, 120));
+            File.WriteAllText(Path.Combine(dir, "chrome.txt"),
+                $"max button: {Hit(max)} (want 9)\ncaption strip: {Hit(strip)} (want 2)\npage: {Hit(page)} (want 1)\n" +
+                $"window rect: {WinSize(hwnd)}  content: {w.Root.ActualWidth * VisualTreeHelper.GetDpi(w).DpiScaleX:0}x{w.Root.ActualHeight * VisualTreeHelper.GetDpi(w).DpiScaleY:0}  window: {w.ActualWidth}x{w.ActualHeight} dpi {VisualTreeHelper.GetDpi(w).DpiScaleX}\n");
+            // The actual pixels on screen (PrintWindow can leave junk where a borderless window used to have a frame).
+            w.Topmost = true; w.Activate();
+            await Task.Delay(400);
+            GetWindowRect(hwnd, out var wr);
+            var sdc = GetDC(IntPtr.Zero);
+            var mdc = CreateCompatibleDC(sdc);
+            var sbmp = CreateCompatibleBitmap(sdc, wr.Right - wr.Left, wr.Bottom - wr.Top);
+            var prev = SelectObject(mdc, sbmp);
+            BitBlt(mdc, 0, 0, wr.Right - wr.Left, wr.Bottom - wr.Top, sdc, wr.Left, wr.Top, 0x00CC0020);
+            SelectObject(mdc, prev);
+            SavePng(System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(sbmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()), Path.Combine(dir, "Chrome-screen.png"));
+            DeleteObject(sbmp); DeleteDC(mdc); ReleaseDC(IntPtr.Zero, sdc);
+            w.Topmost = false;
         }
 
         // Animated background, with and without a (simulated) mouse passing through it.
@@ -384,6 +443,9 @@ public static class DevTools
         rtb.Render(el);
         SavePng(rtb, file);
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
     static void SavePng(BitmapSource src, string file)
     {

@@ -20,6 +20,8 @@ public class HubConfig
     public int DashboardColumns { get; set; } = 5;
     /// <summary>Largest scale widgets grow to on big windows (1 = their design size).</summary>
     public double DashboardMaxScale { get; set; } = 1.25;
+    /// <summary>Empty space either side of the dashboard widgets, as a fraction of the page width (0–0.3).</summary>
+    public double DashboardSideSpace { get; set; }
 
     public double WindowWidth { get; set; } = 1280;
     public double WindowHeight { get; set; } = 820;

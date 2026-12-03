@@ -6,7 +6,58 @@
         Width="1280" Height="820" MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterScreen"
         AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop">
-    <Grid Background="{DynamicResource BgBrush}">
+    <!-- Our own title bar: the sidebar runs to the top edge, and the window buttons are drawn below.
+         The 1px glass edge keeps Windows' shadow and rounded corners. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="32" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                            </Trigger>
+                            <!-- Set from code for the maximise button, whose mouse input goes to Windows for Snap layouts. -->
+                            <Trigger Property="Tag" Value="hover">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.75"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CloseCaptionButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+            <Style.Resources>
+                <!-- Overrides the theme hover brush for this button only. -->
+                <SolidColorBrush x:Key="HoverBrush" Color="#C42B1C"/>
+            </Style.Resources>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Grid x:Name="Root" Background="{DynamicResource BgBrush}">
         <Image Source="{DynamicResource BgImage}" Stretch="UniformToFill" Opacity="{DynamicResource BgImageOpacity}"
                IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
         <ctl:AnimatedBackground/>
@@ -18,7 +69,7 @@
 
             <!-- Sidebar -->
             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
-                <DockPanel Margin="14,22,14,16">
+                <DockPanel Margin="14,20,14,16">
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,30">
                         <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource AccentBrush}">
                             <UniformGrid Rows="2" Columns="2" Margin="9">
@@ -71,9 +122,23 @@
                 </DockPanel>
             </Border>
 
-            <ContentControl x:Name="Host" Grid.Column="1" Focusable="False"/>
-            <!-- Module pages stay in the tree (hidden when not shown) so their embedded browsers keep their state. -->
-            <Grid x:Name="ModuleLayer" Grid.Column="1" Visibility="Collapsed"/>
+            <!-- Pages sit below a 32px drag strip (where Windows' title bar used to be) that holds the window buttons.
+                 A real row rather than an overlay, because embedded browsers would draw over the buttons. -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="32"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Minimise" Click="MinimizeButton_Click"/>
+                    <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="Maximise" Click="MaxButton_Click"/>
+                    <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" ToolTip="Close" Click="CloseButton_Click"/>
+                </StackPanel>
+
+                <ContentControl x:Name="Host" Grid.Row="1" Focusable="False"/>
+                <!-- Module pages stay in the tree (hidden when not shown) so their embedded browsers keep their state. -->
+                <Grid x:Name="ModuleLayer" Grid.Row="1" Visibility="Collapsed"/>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

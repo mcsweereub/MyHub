@@ -67,6 +67,13 @@ internal static class Native
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 
+    // ---- Custom title bar (Snap layouts on our own maximise button) ----
+    public const int WM_NCHITTEST = 0x0084, WM_NCMOUSEMOVE = 0x00A0, WM_NCLBUTTONDOWN = 0x00A1, WM_NCLBUTTONUP = 0x00A2,
+        WM_NCMOUSELEAVE = 0x02A2, HTMAXBUTTON = 9, SM_CXSIZEFRAME = 32, SM_CXPADDEDBORDER = 92;
+
+    [DllImport("user32.dll")]
+    public static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
     // ---- Global hotkey ----
     public const int WM_HOTKEY = 0x0312;
     public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;

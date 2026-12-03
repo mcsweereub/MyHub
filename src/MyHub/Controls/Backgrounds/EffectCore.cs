@@ -11,6 +11,7 @@ public static class BackgroundEffects
     public static readonly (string Key, string Label, Func<BgEffect> Create)[] All =
     {
         ("helix", "Double helix", () => new HelixEffect()),
+        ("helix2", "Helix 2.0", () => new Helix2Effect()),
         ("constellation", "Constellation", () => new ConstellationEffect()),
         ("flow", "Flow field", () => new FlowFieldEffect()),
         ("topo", "Topographic", () => new TopographicEffect()),
