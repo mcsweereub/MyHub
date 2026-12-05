@@ -38,6 +38,8 @@ public sealed partial class ModuleManifest
     public const int MinStartupSeconds = 60;
     public int StartupTimeoutSeconds { get; private init; } = MinStartupSeconds;
     public string UiPath { get; private init; } = "/";
+    /// <summary>x-notifications.path: where MyHub reads the module's alerts, or null.</summary>
+    public string? NotificationsPath { get; private init; }
     public string Hash { get; private init; } = "";
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,39}$")] private static partial Regex IdRegex();
@@ -125,6 +127,12 @@ public sealed partial class ModuleManifest
         if (tokenPos >= 0 && (hashPos < 0 || tokenPos < hashPos))
             throw new InvalidDataException("ui.iframe.path may only use {token} after the #.");
 
+        // Optional extension: an API path MyHub polls for the module's alerts (?after=<last id>). Ignored if it looks wrong.
+        string? notifications = null;
+        if (root.TryGetProperty("x-notifications", out var xn) && xn.ValueKind == JsonValueKind.Object && Opt(xn, "path") is { } np &&
+            np.StartsWith("/api/", StringComparison.Ordinal) && HealthRegex().IsMatch(np) && !np.Contains("..") && np.Length <= 200)
+            notifications = np;
+
         var description = (Opt(root, "description") ?? "").Trim();
         if (description.Length > 200) description = description[..200];
 
@@ -142,6 +150,7 @@ public sealed partial class ModuleManifest
             HealthPath = health,
             StartupTimeoutSeconds = timeout,
             UiPath = uiPath,
+            NotificationsPath = notifications,
             Hash = hash,
         };
     }

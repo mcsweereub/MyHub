@@ -12,6 +12,10 @@ public class HubConfig
     public List<WidgetConfig> Widgets { get; set; } = new();
     public List<ModuleEntry> Modules { get; set; } = new();
     public ClaudeSettings Claude { get; set; } = new();
+    public NotificationSettings Notifications { get; set; } = new();
+    public BackupSettings Backup { get; set; } = new();
+    /// <summary>Stop a running module after this many minutes without use (0 = never). Modules set to start with MyHub are kept running.</summary>
+    public int ModuleIdleStopMinutes { get; set; }
 
     public bool MinimizeOnLaunch { get; set; }
     public bool HotkeyEnabled { get; set; } = true;
@@ -91,4 +95,36 @@ public class ClaudeSettings
     /// chat, and the module's own setting in the module.
     /// </summary>
     public Dictionary<string, string> ModuleModels { get; set; } = new();
+    /// <summary>Your own one-click prompts on the Claude page; null = the starter set.</summary>
+    public List<SavedPrompt>? SavedPrompts { get; set; }
+}
+
+public class SavedPrompt
+{
+    public string Name { get; set; } = "";
+    public string Text { get; set; } = "";
+    /// <summary>Module to work on when it's sent (the chat switches to that module's model); empty = the whole hub.</summary>
+    public string Module { get; set; } = "";
+}
+
+public class NotificationSettings
+{
+    /// <summary>Also pop up Windows notifications (the feed in MyHub always collects them).</summary>
+    public bool WindowsPopups { get; set; } = true;
+    /// <summary>Modules whose alerts go to the feed only, without a pop-up (e.g. ones that already show their own).</summary>
+    public List<string> QuietModules { get; set; } = new() { "dealer" }; // Dealer shows its own Windows notifications
+}
+
+public class BackupSettings
+{
+    /// <summary>off, 6h, daily, 3d or weekly.</summary>
+    public string Frequency { get; set; } = "daily";
+    /// <summary>How many automatic backups to keep (older ones are deleted).</summary>
+    public int Keep { get; set; } = 7;
+    /// <summary>Where backups go; empty = the "backups" folder next to the settings.</summary>
+    public string Folder { get; set; } = "";
+    /// <summary>Also copy each module's data folder (.&lt;id&gt;_data in its project), skipping very large files.</summary>
+    public bool IncludeModuleData { get; set; } = true;
+    public DateTime? LastBackup { get; set; }
+    public string? LastError { get; set; }
 }

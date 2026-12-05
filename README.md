@@ -78,6 +78,34 @@ running). The module picker next to it says what you're working on: each module 
 `HUB_CLAUDE_MODEL` set, which Finigan (advice, PDF reading, categorising) and The Informant use in place of their
 own Claude model setting; changing it restarts a running module.
 
+**Saved prompts**: one-click buttons under the chat. Right-click one to edit, move or delete it; **Save a prompt**
+makes a new one (optionally tied to a module, so the chat switches to that module's model first).
+
+**Claude usage** (Settings → Claude): tokens used in the last 5 hours, today and the last 7 days, for the chat
+(Claude Code's own session files for the working folder) and for each module. MyHub starts every module with
+`HUB_USAGE_FILE` set; a module appends one JSON line per Claude call (`at`, `model`, `input_tokens`,
+`output_tokens`, `cache_read_tokens`, `cache_write_tokens`, optional `cost_usd`; counts only, never content).
+Finigan and The Informant do this. Claude doesn't expose how much of a plan is left, so this shows use, not allowance.
+
+**Module reliability**: a module gets at least 60 seconds to start, and a failed start is retried once. Each start
+is logged in detail (Log button). **Settings → Module health** shows each module's typical start time, recent
+failures and current memory. Optionally, modules you haven't used for a set time are stopped to free memory
+(Settings → Hub modules; modules that start with MyHub are kept). When free memory drops below 1.5 GB, a banner names
+the programs using the most and offers to stop running modules.
+
+**Notifications**: the bell next to MyHub's name collects alerts from modules and MyHub's own notices (a module that
+stopped, a failed backup, low memory), optionally also as Windows notifications (per module). A module publishes
+alerts by adding `"x-notifications": {"path": "/api/notifications"}` to its manifest; MyHub polls running modules
+every minute with `?after=<last id>` and the module's token, expecting `{"notifications": [{"id", "title", "body",
+"created_at"}]}`. Dealer does this.
+
+**Automatic backups** (Settings → Your data): off, every 6 hours, daily, every 3 days or weekly; keeps the newest 3–30.
+Each is a zip of MyHub's settings folder plus, optionally, each module's `.<name>_data` folder (files over 100 MB are
+left out). **Restore from backup** accepts these zips.
+
+**Lights by hand**: the Lights widget's menu can add a bulb from its device ID and local key (no Tuya account),
+for keys you got another way.
+
 **Windows integration**: Start Menu, desktop and start-with-Windows shortcuts (Settings page),
 a single running instance, and **Ctrl+Alt+H** to summon or hide MyHub from anywhere.
 

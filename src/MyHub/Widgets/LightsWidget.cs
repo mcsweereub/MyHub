@@ -429,7 +429,11 @@ public class LightsWidget : WidgetBase
         {
             Owner = Owner,
         };
-        if (dlg.ShowDialog() != true || dlg.Result is not { } found) return;
+        if (dlg.ShowDialog() != true || dlg.Result is not { } found)
+        {
+            if (dlg.ManualRequested) AddByHand();
+            return;
+        }
         Set("cloudId", Protect(dlg.AccessId));
         Set("cloudSecret", Protect(dlg.Secret));
         var old = _lights.ToDictionary(l => l.Id);
@@ -441,6 +445,8 @@ public class LightsWidget : WidgetBase
             else if (old.TryGetValue(f.Id, out var o) && l.Ip.Length == 0) { l.Ip = o.Ip; l.Ver = o.Ver; }
             _lights.Add(l);
         }
+        // Lights added by hand (or no longer in the Tuya account) stay; remove them from the menu if you want.
+        foreach (var o in old.Values.Where(o => found.All(f => f.Id != o.Id))) _lights.Add(o);
         Save();
         Render();
         _ = StartAsync();
@@ -455,6 +461,76 @@ public class LightsWidget : WidgetBase
             yield return Ui.Item("Refresh", () => { _lastDiscovery = default; PollAll(); });
         }
         yield return Ui.Item(_lights.Count > 0 ? "Find lights again…" : "Set up…", Setup);
+        yield return Ui.Item("Add a light by hand (no Tuya account)…", () => AddByHand());
+        if (_lights.Count > 0)
+        {
+            var remove = new MenuItem { Header = "Remove a light" };
+            foreach (var l in _lights.ToList())
+                remove.Items.Add(Ui.Item(l.Name, () =>
+                {
+                    if (!HubDialog.Confirm(Owner, $"Remove {l.Name}?", "MyHub forgets this light and its key. The light itself isn't changed.", "Remove")) return;
+                    _lights.Remove(l);
+                    Save();
+                    Render();
+                }));
+            yield return remove;
+        }
+    }
+
+    /// <summary>
+    /// For keys you got another way (tinytuya's wizard, an old export, a bulb on open firmware that kept its key):
+    /// no Tuya account or cloud call needed. Missing addresses are found by listening on the Wi-Fi.
+    /// </summary>
+    async void AddByHand()
+    {
+        var name = new TextBox { Tag = "e.g. Living room" };
+        var id = new TextBox { Tag = "Device ID, e.g. bf12ab34cd56ef78gh90ij" };
+        var key = new TextBox { Tag = "16 characters" };
+        var ip = new TextBox { Tag = "Leave blank to find it on your Wi-Fi" };
+        var form = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        foreach (var (label, box) in new (string, TextBox)[] { ("Name", name), ("Device ID", id), ("Local key", key), ("IP address (optional)", ip) })
+        {
+            var t = Ui.Text(label, 12.5, "SubTextBrush");
+            t.Margin = new Thickness(0, 10, 0, 4);
+            form.Children.Add(t);
+            form.Children.Add(box);
+        }
+        var note = Ui.Text("The key is saved encrypted on this PC and only ever sent to the light itself.", 11.5, "SubTextBrush");
+        note.TextWrapping = TextWrapping.Wrap;
+        note.Margin = new Thickness(0, 10, 0, 0);
+        form.Children.Add(note);
+
+        string? Check()
+        {
+            var i = id.Text.Trim();
+            if (i.Length is < 10 or > 40 || !i.All(char.IsAsciiLetterOrDigit)) return "The device ID should be 10–40 letters and digits.";
+            if (key.Text.Trim().Length != 16 || key.Text.Trim().Any(c => c < 0x21 || c > 0x7E)) return "The local key is exactly 16 characters (no spaces).";
+            if (ip.Text.Trim().Length > 0 && (!System.Net.IPAddress.TryParse(ip.Text.Trim(), out var a) || a.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork))
+                return "The IP address should look like 192.168.1.40 (or leave it blank).";
+            if (_lights.Any(l => l.Id == i)) return "That light is already in the widget.";
+            return null;
+        }
+        if (!HubDialog.Form(Owner, "Add a light by hand", "For a light whose local key you already have.", form, "Add", Check)) return;
+
+        var light = new Light
+        {
+            Id = id.Text.Trim(), Key = key.Text.Trim(), Ip = ip.Text.Trim(),
+            Name = name.Text.Trim() is { Length: > 0 } n ? n : "Light " + (_lights.Count + 1),
+        };
+        _lights.Add(light);
+        Save();
+        Render();
+        if (light.Ip.Length == 0)
+        {
+            try
+            {
+                var found = await TuyaDiscovery.ListenAsync(TimeSpan.FromSeconds(8), _life.Token);
+                if (found.TryGetValue(light.Id, out var f)) { light.Ip = f.Ip; if (f.Version > 0) light.Ver = f.Version; Save(); }
+            }
+            catch (Exception) { }
+        }
+        if (light.Ip.Length > 0) await DetectAsync(light);
+        else { light.Offline = true; Update(light); }
     }
 
     public override void OnSizeChanged() => Render();
@@ -491,6 +567,8 @@ sealed class LightsSetupWindow : Window
     bool _done;
 
     public List<FoundLight>? Result { get; private set; }
+    /// <summary>The user chose to type keys in by hand instead.</summary>
+    public bool ManualRequested { get; private set; }
     public string AccessId => _id.Text.Trim();
     public string Secret => _secret.Text.Trim();
 
@@ -521,6 +599,12 @@ sealed class LightsSetupWindow : Window
         link.Margin = new Thickness(0, 8, 0, 0);
         link.MouseLeftButtonUp += (_, _) => Launcher.OpenWebPage("https://platform.tuya.com/cloud");
         root.Children.Add(link);
+        var manual = Ui.Text("Already have the lights' keys? Add them by hand instead (no Tuya account)", 13, "AccentBrush");
+        manual.Cursor = Cursors.Hand;
+        manual.TextWrapping = TextWrapping.Wrap;
+        manual.Margin = new Thickness(0, 6, 0, 0);
+        manual.MouseLeftButtonUp += (_, _) => { ManualRequested = true; DialogResult = false; };
+        root.Children.Add(manual);
 
         root.Children.Add(Label("Access ID / Client ID"));
         _id = new TextBox { Text = id, Tag = "e.g. 4k7x…" };

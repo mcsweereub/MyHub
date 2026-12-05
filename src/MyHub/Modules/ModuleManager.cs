@@ -103,11 +103,49 @@ public static class ModuleManager
         ModulesChanged?.Invoke();
     }
 
-    /// <summary>Starts modules marked "start with MyHub".</summary>
+    /// <summary>Starts modules marked "start with MyHub" (one after another, so they don't compete), and starts the idle watch.</summary>
     public static async void AutoStart(Window? owner)
     {
+        StartIdleWatch();
         foreach (var e in ConfigService.Current.Modules.Where(e => e.AutoStart).ToList())
             await StartAsync(Get(e), owner);
+    }
+
+    // ---------- stopping modules nobody is using ----------
+
+    static readonly HashSet<ModuleHost> Showing = new();
+    static System.Windows.Threading.DispatcherTimer? _idleTimer;
+
+    /// <summary>Called by a module's page as it's shown or hidden: a module on screen counts as in use.</summary>
+    public static void SetShowing(ModuleHost host, bool showing)
+    {
+        if (showing) Showing.Add(host); else Showing.Remove(host);
+        host.Touch();
+    }
+
+    public static bool IsShowing(ModuleHost host) => Showing.Contains(host);
+
+    static void StartIdleWatch()
+    {
+        if (_idleTimer != null) return;
+        _idleTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _idleTimer.Tick += (_, _) => StopIdle();
+        _idleTimer.Start();
+    }
+
+    static void StopIdle()
+    {
+        int minutes = ConfigService.Current.ModuleIdleStopMinutes;
+        var window = Application.Current?.MainWindow;
+        bool windowShowing = window is { IsVisible: true, WindowState: not WindowState.Minimized };
+        foreach (var h in Hosts.Values.ToList())
+        {
+            if (h.State != ModuleState.Running) continue;
+            if (Showing.Contains(h) && windowShowing) { h.Touch(); continue; }
+            if (minutes <= 0 || h.Entry.AutoStart) continue;
+            if (DateTime.Now - h.LastUsed >= TimeSpan.FromMinutes(minutes))
+                h.Stop($"Stopped after {minutes} minutes without use, to free memory. It starts again when you open it.");
+        }
     }
 
     public static string Glyph(string? icon) => icon switch

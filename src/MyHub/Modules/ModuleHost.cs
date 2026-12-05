@@ -64,7 +64,10 @@ public sealed class ModuleHost
         int gen = ++_generation;
         var clock = Stopwatch.StartNew();
         SetState(ModuleState.Starting, "Starting…");
+        Touch();
         OpenLog();
+        for (int attempt = 1; ; attempt++)
+        {
         string step = "reading the manifest";
         try
         {
@@ -117,6 +120,8 @@ public sealed class ModuleHost
             psi.Environment.Remove(Claude.ClaudeModels.EnvVar);
             if (StartedModel != null) psi.Environment[Claude.ClaudeModels.EnvVar] = StartedModel;
             psi.Environment.TryAdd("PYTHONUNBUFFERED", "1");
+            // Where the module may note its Claude usage (one JSON line per call) for MyHub's usage meter.
+            psi.Environment[Claude.ClaudeUsage.EnvVar] = Claude.ClaudeUsage.FileFor(Entry.Id);
 
             // Never the values: the environment holds the session token.
             Hub($"Program: {exe}");
@@ -157,8 +162,11 @@ public sealed class ModuleHost
             step = "waiting for the backend to answer";
             await WaitUntilHealthy(m, proc, gen, clock);
             if (gen != _generation) return; // stopped while starting
-            Hub($"Ready after {clock.Elapsed.TotalSeconds:0.0} s.");
+            Hub($"Ready after {clock.Elapsed.TotalSeconds:0.0} s{(attempt > 1 ? " (second try)" : "")}.");
+            ModuleStats.Record(Entry.Id, new StartRecord(DateTime.Now, true, Math.Round(clock.Elapsed.TotalSeconds, 1), null, attempt > 1));
+            Touch();
             SetState(ModuleState.Running, "");
+            return;
         }
         catch (Exception ex)
         {
@@ -167,15 +175,55 @@ public sealed class ModuleHost
             Hub($"Memory now: {MemoryText()}");
             if (ex is not (InvalidDataException or FileNotFoundException or TimeoutException or InvalidOperationException))
                 Hub(ex.ToString());
-            KillProcess();
-            SetState(ModuleState.Failed, ex.Message + "\n\nOpen the log for the full details.");
+            // A bad manifest or a missing program won't fix itself; a slow or crashed start often does.
+            bool retry = attempt == 1 && ex is not (InvalidDataException or FileNotFoundException);
+            KillProcess(closeLog: !retry);
+            if (retry)
+            {
+                var why = ex.Message.Split('\n')[0];
+                Hub("Trying once more…");
+                SetState(ModuleState.Starting, $"The first try failed ({why}). Trying once more…");
+                await Task.Delay(1500);
+                if (gen != _generation) return;
+                continue;
+            }
+            ModuleStats.Record(Entry.Id, new StartRecord(DateTime.Now, false, Math.Round(clock.Elapsed.TotalSeconds, 1), ex.Message.Split('\n')[0], attempt > 1));
+            SetState(ModuleState.Failed, ex.Message + (attempt > 1 ? "\n\nMyHub tried twice." : "") + "\n\nOpen the log for the full details.");
+            Failed?.Invoke(this, ex.Message.Split('\n')[0]);
+            return;
+        }
         }
     }
 
-    public void Stop()
+    /// <summary>A module failed to start (after its retry) or stopped unexpectedly: (host, short reason).</summary>
+    public static event Action<ModuleHost, string>? Failed;
+
+    /// <summary>When the module was last opened, called through Claude, or started.</summary>
+    public DateTime LastUsed { get; private set; } = DateTime.Now;
+
+    public void Touch() => LastUsed = DateTime.Now;
+
+    /// <summary>Memory (working set) of the backend and the processes it started, in MB; null when not running.</summary>
+    public long? MemoryMb()
+    {
+        if (_proc is not { } p) return null;
+        try
+        {
+            if (p.HasExited) return null;
+            long total = 0;
+            foreach (var pid in ProcessTree(p.Id))
+            {
+                try { using var q = Process.GetProcessById(pid); total += q.WorkingSet64; } catch { }
+            }
+            return total / (1024 * 1024);
+        }
+        catch { return null; }
+    }
+
+    public void Stop(string reason = "Stopped from MyHub.")
     {
         _generation++;
-        if (_proc != null) Hub("Stopped from MyHub.");
+        if (_proc != null) Hub(reason);
         KillProcess();
         Token = "";
         SetState(ModuleState.Stopped, "");
@@ -196,6 +244,7 @@ public sealed class ModuleHost
             Hub($"The backend exited by itself with code {code}{ExitCodeMeaning(code)}.");
             CloseLog();
             SetState(ModuleState.Failed, $"The backend stopped unexpectedly (exit code {code}{ExitCodeMeaning(code)}).{TailText()}\n\nOpen the log for the full details.");
+            Failed?.Invoke(this, $"It stopped unexpectedly (exit code {code}{ExitCodeMeaning(code)}).");
         }
         else CloseLog();
     }
@@ -396,7 +445,7 @@ public sealed class ModuleHost
     static string NewToken() =>
         Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
 
-    void KillProcess()
+    void KillProcess(bool closeLog = true)
     {
         var p = _proc;
         _proc = null;
@@ -405,7 +454,7 @@ public sealed class ModuleHost
             try { if (!p.HasExited) { p.Kill(entireProcessTree: true); p.WaitForExit(3000); } } catch { }
             p.Dispose();
         }
-        CloseLog();
+        if (closeLog) CloseLog();
     }
 
     static int SafeExitCode(Process p)

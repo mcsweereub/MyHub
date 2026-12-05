@@ -62,6 +62,7 @@ public static class ThemeService
         r["BgBrush"] = B(bg);
         r["SurfaceBrush"] = B(WithAlpha(surface, surfA));
         r["SurfaceAltBrush"] = B(alt);
+        r["SurfaceSolidBrush"] = B(surface); // popups: nothing behind them to show through
         r["LineBrush"] = B(line);
         r["TextBrush"] = B(text);
         r["SubTextBrush"] = B(sub);

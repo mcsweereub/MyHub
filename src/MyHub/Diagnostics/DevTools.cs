@@ -252,6 +252,50 @@ public static class DevTools
             }
         }
 
+        // Health, notifications, usage and backup settings; the low-memory banner (with made-up numbers) and the bell.
+        if (Environment.GetEnvironmentVariable("MYHUB_TEST_FEATURES") == "1")
+        {
+            Services.NotificationCenter.Post("Test alert", "A notification posted by the capture test.", popup: false);
+            w.ShowMemoryBannerForTest(new Services.MemoryWatch.Report(900, 16057,
+                new List<(string, long)> { ("VS Code", 3400), ("Edge", 1900), ("Teams", 800) },
+                Modules.ModuleManager.All.Take(2).Select(h => (h, 250L)).ToList()));
+            w.Navigate("Settings");
+            await Task.Delay(1500);
+            var sv = FindAll<Views.Pages.SettingsView>(w).FirstOrDefault();
+            foreach (var name in new[] { "HealthList", "PopupsBox", "UsageGrid", "BackupStatus" })
+            {
+                if (sv?.FindName(name) is not FrameworkElement el) continue;
+                el.BringIntoView(new Rect(0, -260, 10, el.ActualHeight + 300));
+                await Task.Delay(name == "UsageGrid" ? 4000 : 600);
+                Render(w, Path.Combine(dir, $"Feature-{name}.png"));
+            }
+            var feed = w.FeedContentForTest();
+            var box = new System.Windows.Controls.Border { Child = feed, Width = 380, Height = 300 };
+            box.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SurfaceSolidBrush");
+            box.Measure(new Size(380, 300));
+            box.Arrange(new Rect(0, 0, 380, 300));
+            box.UpdateLayout();
+            var rtb = new RenderTargetBitmap(380, 300, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(box);
+            SavePng(rtb, Path.Combine(dir, "Feature-feed.png"));
+            if (Environment.GetEnvironmentVariable("MYHUB_TEST_BACKUP") is { Length: > 0 } backupDir)
+            {
+                ConfigService.Current.Backup.Folder = backupDir;
+                ConfigService.Current.Backup.Keep = 2;
+                var paths = new List<string?>();
+                for (int i = 0; i < 3; i++) { paths.Add(await Services.BackupService.RunAsync()); await Task.Delay(1100); }
+                var zips = Directory.GetFiles(backupDir, "*.zip");
+                using var z = System.IO.Compression.ZipFile.OpenRead(paths.Last()!);
+                File.WriteAllText(Path.Combine(dir, "backup.txt"),
+                    $"error: {ConfigService.Current.Backup.LastError}\nzips kept: {zips.Length}\nentries: {z.Entries.Count}\n" +
+                    string.Join("\n", z.Entries.Select(e => e.FullName).GroupBy(n => string.Join('/', n.Split('/').Take(3))).Select(g => $"{g.Key} ({g.Count()})")) +
+                    $"\nconfig readable: {Services.BackupService.ReadConfigFromZip(paths.Last()!).Length > 0}");
+            }
+            var usage = await Task.Run(Claude.ClaudeUsage.Read);
+            File.WriteAllLines(Path.Combine(dir, "usage.txt"), usage.Select(r =>
+                $"{r.Source}: 5h {r.FiveHours.AllTokens} ({r.FiveHours.Calls}) · today {r.Today.AllTokens} ({r.Today.Calls}) · week {r.Week.AllTokens} ({r.Week.Calls}) · {r.Note}"));
+        }
+
         // Wheel scrolling: small touchpad-style events should move a little, a mouse notch about 48px, and both glide.
         if (Environment.GetEnvironmentVariable("MYHUB_TEST_SCROLL") == "1")
         {

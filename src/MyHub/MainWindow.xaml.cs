@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -52,7 +53,17 @@ public partial class MainWindow : Window
         PreviewKeyDown += OnPreviewKeyDown;
         ConfigService.AppsChanged += RefreshRecent;
         ModuleManager.ModulesChanged += RefreshModules;
-        Loaded += (_, _) => ModuleManager.AutoStart(this);
+        Loaded += (_, _) =>
+        {
+            ModuleManager.AutoStart(this);
+            NotificationCenter.Start();
+            MemoryWatch.Start();
+            BackupService.Start();
+        };
+        NotificationCenter.Changed += () => Dispatcher.BeginInvoke(RefreshBell);
+        NotificationCenter.OpenRequested += () => Dispatcher.BeginInvoke(() => { Summon(); OpenFeed(); });
+        MemoryWatch.Changed += r => Dispatcher.BeginInvoke(() => ShowMemoryBanner(r));
+        RefreshBell();
 
         HintText.Text = "Ctrl+Alt+H brings MyHub to the front from anywhere.";
         if (IsElevated())
@@ -350,6 +361,150 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------- notifications ----------
+
+    System.Windows.Controls.Primitives.Popup? _feed;
+
+    void RefreshBell()
+    {
+        int n = NotificationCenter.Unread;
+        BellBadge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BellCount.Text = n > 99 ? "99+" : n.ToString();
+        BellButton.ToolTip = n > 0 ? $"Notifications ({n} new)" : "Notifications";
+        if (_feed?.IsOpen == true && _feed.Child is Border b) b.Child = FeedContent();
+    }
+
+    void BellButton_Click(object sender, RoutedEventArgs e) => OpenFeed();
+
+    /// <summary>The feed opens in a popup (its own window, so it shows above module pages).</summary>
+    public void OpenFeed()
+    {
+        if (_feed?.IsOpen == true) { _feed.IsOpen = false; return; }
+        var border = new Border { Width = 380, MaxHeight = 520, BorderThickness = new Thickness(1), Padding = new Thickness(0, 0, 0, 6) };
+        border.SetResourceReference(Border.BackgroundProperty, "SurfaceSolidBrush");
+        border.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        border.SetResourceReference(Border.CornerRadiusProperty, "Radius");
+        border.SetResourceReference(TextElement.FontFamilyProperty, "HubFont");
+        border.Child = FeedContent();
+        _feed = new System.Windows.Controls.Primitives.Popup
+        {
+            Child = border, PlacementTarget = BellButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Right,
+            HorizontalOffset = 8, StaysOpen = false, AllowsTransparency = true,
+        };
+        _feed.Closed += (_, _) => NotificationCenter.MarkAllRead();
+        _feed.IsOpen = true;
+    }
+
+    FrameworkElement FeedContent()
+    {
+        var root = new DockPanel();
+        var head = new DockPanel { Margin = new Thickness(16, 12, 10, 8) };
+        var clear = new Button { Content = "Clear", Padding = new Thickness(10, 3, 10, 3), FontSize = 12 };
+        clear.Styled("GhostButton");
+        clear.Click += (_, _) => NotificationCenter.Clear();
+        DockPanel.SetDock(clear, Dock.Right);
+        head.Children.Add(clear);
+        head.Children.Add(Ui.Text("Notifications", 15, weight: FontWeights.SemiBold));
+        DockPanel.SetDock(head, Dock.Top);
+        root.Children.Add(head);
+
+        var list = new StackPanel();
+        var items = NotificationCenter.Items;
+        if (items.Count == 0)
+        {
+            var none = Ui.Text("Nothing yet. Module alerts and anything MyHub needs to tell you will show here.", 12.5, "SubTextBrush");
+            none.TextWrapping = TextWrapping.Wrap;
+            none.Margin = new Thickness(16, 4, 16, 12);
+            list.Children.Add(none);
+        }
+        foreach (var n in items.Take(60))
+        {
+            var item = new StackPanel { Margin = new Thickness(0) };
+            var top = new DockPanel();
+            var when = Ui.Text(Ago(n.At), 11, "SubTextBrush");
+            DockPanel.SetDock(when, Dock.Right);
+            top.Children.Add(when);
+            var src = Ui.Text(n.Source.ToUpperInvariant(), 10.5, n.Read ? "SubTextBrush" : "AccentBrush", FontWeights.SemiBold);
+            top.Children.Add(src);
+            item.Children.Add(top);
+            var title = Ui.Text(n.Title, 13, weight: n.Read ? FontWeights.Normal : FontWeights.SemiBold);
+            title.TextWrapping = TextWrapping.Wrap;
+            title.Margin = new Thickness(0, 2, 0, 0);
+            item.Children.Add(title);
+            if (n.Body.Length > 0)
+            {
+                var body = Ui.Text(n.Body, 12, "SubTextBrush");
+                body.TextWrapping = TextWrapping.Wrap;
+                body.TextTrimming = TextTrimming.None;
+                body.MaxHeight = 64;
+                item.Children.Add(body);
+            }
+            var b = new Button { Content = item, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(16, 8, 16, 8) };
+            b.Styled("GhostButton");
+            var moduleId = n.ModuleId;
+            b.ToolTip = moduleId.Length > 0 ? "Open " + n.Source : null;
+            b.Click += (_, _) =>
+            {
+                if (moduleId.Length > 0 && ModuleManager.Find(moduleId) != null) Navigate("module:" + moduleId);
+                if (_feed != null) _feed.IsOpen = false;
+            };
+            list.Children.Add(b);
+        }
+        root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        return root;
+    }
+
+    static string Ago(DateTime at)
+    {
+        var d = DateTime.Now - at;
+        return d.TotalMinutes < 1 ? "just now" : d.TotalHours < 1 ? $"{(int)d.TotalMinutes} min ago"
+            : d.TotalDays < 1 ? $"{(int)d.TotalHours} h ago" : at.ToString(d.TotalDays < 6 ? "ddd HH:mm" : "d MMM");
+    }
+
+#if DEBUG
+    internal void ShowMemoryBannerForTest(MemoryWatch.Report r) => ShowMemoryBanner(r);
+    internal FrameworkElement FeedContentForTest() => FeedContent();
+#endif
+
+    // ---------- low memory ----------
+
+    void ShowMemoryBanner(MemoryWatch.Report? r)
+    {
+        if (r == null) { MemoryBanner.Visibility = Visibility.Collapsed; return; }
+        var row = new DockPanel();
+        var dismiss = Ui.IconButton("", "Hide for 30 minutes", () => MemoryWatch.Snooze(TimeSpan.FromMinutes(30)));
+        dismiss.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(dismiss, Dock.Right);
+        row.Children.Add(dismiss);
+        var icon = Ui.Glyph("", 16, "AccentBrush");
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        icon.Margin = new Thickness(0, 2, 12, 0);
+        DockPanel.SetDock(icon, Dock.Left);
+        row.Children.Add(icon);
+
+        var info = new StackPanel();
+        info.Children.Add(Ui.Text($"Your PC is low on memory: {MemoryWatch.Gb(r.FreeMb)} free of {MemoryWatch.Gb(r.TotalMb)}. Modules may start slowly or not at all.", 13, weight: FontWeights.SemiBold));
+        var apps = Ui.Text("Using the most: " + string.Join(" · ", r.TopApps.Select(a => $"{a.Name} {MemoryWatch.Gb(a.Mb)}")) + ". Closing some of these helps most.", 12, "SubTextBrush");
+        apps.TextWrapping = TextWrapping.Wrap;
+        apps.Margin = new Thickness(0, 3, 0, 0);
+        info.Children.Add(apps);
+        if (r.Modules.Count > 0)
+        {
+            var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            foreach (var (host, mb) in r.Modules.Take(4))
+            {
+                var stop = new Button { Content = $"Stop {host.Entry.Name} ({MemoryWatch.Gb(mb)})", Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(10, 4, 10, 4), FontSize = 12 };
+                var h = host;
+                stop.Click += (_, _) => { h.Stop("Stopped from the low-memory warning."); MemoryWatch.Check(); };
+                buttons.Children.Add(stop);
+            }
+            info.Children.Add(buttons);
+        }
+        row.Children.Add(info);
+        MemoryBanner.Child = row;
+        MemoryBanner.Visibility = Visibility.Visible;
+    }
+
     /// <summary>Re-reads everything after importing a settings file.</summary>
     public void ReloadAll()
     {
@@ -377,6 +532,7 @@ public partial class MainWindow : Window
         ConfigService.Save();
         Dashboard.DisposeWidgets();
         ModuleManager.StopAll();
+        TrayIcon.Remove();
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero) Native.UnregisterHotKey(hwnd, HotkeyId);
     }

@@ -91,6 +91,7 @@ public sealed class ModuleView : UserControl
         Content = root;
 
         _host.StateChanged += () => Dispatcher.BeginInvoke(Update);
+        IsVisibleChanged += (_, _) => ModuleManager.SetShowing(_host, IsVisible);
         Update();
     }
 

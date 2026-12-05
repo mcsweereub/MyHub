@@ -145,6 +145,39 @@
                                Text="Modules are your own programs with a web interface, shown inside MyHub. MyHub starts each one's backend when you open it and stops it when MyHub closes. A module is a project folder containing a manifest.json (hub contract v1)."/>
                     <StackPanel x:Name="ModulesList"/>
                     <Button Content="Add module…" HorizontalAlignment="Left" Margin="0,6,0,0" Click="AddModule_Click"/>
+                    <DockPanel Margin="0,20,0,0">
+                        <TextBlock Text="Stop unused modules after" Width="190" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                        <StackPanel>
+                            <WrapPanel x:Name="IdlePanel"/>
+                            <TextBlock FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap"
+                                       Text="Frees memory by stopping a module you haven't opened (or Claude hasn't used) for a while. It starts again when you open it. Modules set to start with MyHub keep running."/>
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Module health -->
+            <TextBlock Text="Module health" Style="{StaticResource SectionHeader}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource SubTextBrush}" Margin="0,0,0,12"
+                               Text="How each module has been starting on this PC, what it's using now, and its recent failures. MyHub tries a failed start once more by itself."/>
+                    <StackPanel x:Name="HealthList"/>
+                    <TextBlock x:Name="HealthMemory" FontSize="12" Foreground="{DynamicResource SubTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Notifications -->
+            <TextBlock Text="Notifications" Style="{StaticResource SectionHeader}"/>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource SubTextBrush}" Margin="0,0,0,12"
+                               Text="The bell next to MyHub's name collects alerts from modules that send them (such as Dealer's deals) and anything MyHub needs to tell you: a module that stopped, a backup that failed, low memory."/>
+                    <CheckBox x:Name="PopupsBox" Content="Also show them as Windows notifications" Click="PopupsBox_Click"/>
+                    <TextBlock Text="Pop-ups for each module" Margin="0,12,0,4" FontSize="13"/>
+                    <WrapPanel x:Name="PopupModules"/>
+                    <TextBlock FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                               Text="Untick a module that already shows its own Windows notifications, so you don't get two."/>
                 </StackPanel>
             </Border>
 
@@ -185,6 +218,14 @@
                     <TextBlock FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap" Margin="0,0,0,6"
                                Text="When you pick a module at the top of the Claude page, the chat switches to its model. The module's own AI features (Finigan's advice and PDF reading, The Informant's research) use it too; a running module restarts to pick it up."/>
                     <StackPanel x:Name="ModuleModelsList"/>
+
+                    <DockPanel Margin="0,22,0,2">
+                        <Button DockPanel.Dock="Right" Content="Refresh" Click="UsageRefresh_Click" VerticalAlignment="Center"/>
+                        <TextBlock Text="Usage" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="Tokens used through your Claude plan. Plan limits reset every few hours, so the last 5 hours matters most. Claude doesn't tell apps how much allowance is left; check claude.ai → Settings → Usage for that. Cost is what the same use would cost on the paid API, where a module reports it."/>
+                    <Grid x:Name="UsageGrid"/>
                 </StackPanel>
             </Border>
 
@@ -199,6 +240,30 @@
                         <Button Content="Reset dashboard" Margin="0,0,8,8" Click="ResetDashboard_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="DataPath" FontSize="12" Foreground="{DynamicResource SubTextBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+
+                    <TextBlock Text="Automatic backups" Margin="0,20,0,8"/>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="How often" Width="190" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                        <WrapPanel x:Name="BackupFrequencyPanel"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Keep" Width="190" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                        <WrapPanel x:Name="BackupKeepPanel"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock Text="Save to" Width="190" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" x:Name="BackupFolderReset" Content="Default" Margin="8,0,0,0" Click="BackupFolderReset_Click"/>
+                        <Button DockPanel.Dock="Right" Content="Choose…" Margin="8,0,0,0" Click="BackupFolder_Click"/>
+                        <TextBlock x:Name="BackupFolderText" VerticalAlignment="Center" Foreground="{DynamicResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <CheckBox x:Name="BackupModulesBox" Content="Include each module's data (its .…_data folder; files over 100 MB are left out)" Click="BackupModulesBox_Click"/>
+                    <TextBlock FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap" Margin="26,0,0,10"
+                               Text="Module data can include your finances and habits. Backups stay on this PC unless you choose a synced folder (such as OneDrive)."/>
+                    <WrapPanel>
+                        <Button x:Name="BackupNowButton" Content="Back up now" Margin="0,0,8,8" Click="BackupNow_Click"/>
+                        <Button Content="Open backups folder" Margin="0,0,8,8" Click="OpenBackups_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="BackupStatus" FontSize="12" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 

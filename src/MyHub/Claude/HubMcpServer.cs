@@ -270,6 +270,7 @@ public static class HubMcpServer
             path.Contains('\\') || path.Contains('#') || path.Any(char.IsControl))
             return ("path must start with /api/ (or be /health).", true);
         if (body.Length > MaxBody) return ($"Body is too large (max {MaxBody / 1024 / 1024} MB).", true);
+        h.Touch();
 
         if (h.State != ModuleState.Running)
         {

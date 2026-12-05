@@ -70,6 +70,11 @@ public static class ConfigService
         cfg.CustomThemes ??= new();
         cfg.Modules ??= new();
         cfg.Claude ??= new();
+        cfg.Notifications ??= new();
+        cfg.Notifications.QuietModules ??= new();
+        cfg.Backup ??= new();
+        cfg.Backup.Keep = Math.Clamp(cfg.Backup.Keep, 1, 100);
+        cfg.ModuleIdleStopMinutes = Math.Clamp(cfg.ModuleIdleStopMinutes, 0, 24 * 60);
         cfg.DashboardColumns = Math.Clamp(cfg.DashboardColumns, 2, 10);
         cfg.DashboardSideSpace = double.IsFinite(cfg.DashboardSideSpace) ? Math.Clamp(cfg.DashboardSideSpace, 0, 0.3) : 0;
         cfg.DashboardMaxScale = double.IsFinite(cfg.DashboardMaxScale) ? Math.Clamp(cfg.DashboardMaxScale, 0.8, 2.2) : 1.25;
