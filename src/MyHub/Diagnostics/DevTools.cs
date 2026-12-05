@@ -478,6 +478,11 @@ public static class DevTools
             CaptureScreen(w, Path.Combine(dir, "Module.png"));
             w.Navigate("Settings");
             await Task.Delay(800);
+            if (FindAll<Views.Pages.SettingsView>(w).FirstOrDefault()?.FindName("ModulesList") is FrameworkElement modules)
+            {
+                modules.BringIntoView(new Rect(0, -60, 10, modules.ActualHeight + 120));
+                await Task.Delay(500);
+            }
             CaptureScreen(w, Path.Combine(dir, "Settings-modules.png"));
             Modules.ModuleManager.StopAll();
         }

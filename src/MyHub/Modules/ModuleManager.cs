@@ -90,6 +90,17 @@ public static class ModuleManager
         ModulesChanged?.Invoke();
     }
 
+    /// <summary>Moves a module up (-1) or down (+1) in the list; the sidebar and every module list follow this order.</summary>
+    public static void Move(ModuleEntry entry, int by)
+    {
+        var list = ConfigService.Current.Modules;
+        int i = list.IndexOf(entry), j = i + by;
+        if (i < 0 || j < 0 || j >= list.Count) return;
+        (list[i], list[j]) = (list[j], list[i]);
+        ConfigService.Save();
+        ModulesChanged?.Invoke();
+    }
+
     public static void StopAll()
     {
         foreach (var h in Hosts.Values) h.Stop();
@@ -154,6 +165,8 @@ public static class ModuleManager
         "chart" or "stats" => "",
         "code" => "",
         "folder" => "",
+        "shield" or "security" => "",
+        "lock" or "privacy" => "",
         _ => "",
     };
 }

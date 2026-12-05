@@ -912,10 +912,22 @@ public partial class SettingsView : UserControl
             ModulesList.Children.Add(none);
             return;
         }
-        foreach (var host in hosts)
+        for (int index = 0; index < hosts.Count; index++)
         {
+            var host = hosts[index];
             var entry = host.Entry;
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+
+            // Order: the sidebar lists modules in this order.
+            var order = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            var up = Ui.IconButton("", $"Move {entry.Name} up", () => ModuleManager.Move(entry, -1));
+            var down = Ui.IconButton("", $"Move {entry.Name} down", () => ModuleManager.Move(entry, +1));
+            up.IsEnabled = index > 0;
+            down.IsEnabled = index < hosts.Count - 1;
+            if (hosts.Count > 1) { order.Children.Add(up); order.Children.Add(down); }
+            DockPanel.SetDock(order, Dock.Left);
+            row.Children.Add(order);
+
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(buttons, Dock.Right);
             var open = new Button { Content = "Open", Margin = new Thickness(8, 0, 0, 0) };

@@ -19,6 +19,7 @@ public static class WidgetRegistry
         new WidgetInfo("sun", "Daylight", "", "Sunrise, sunset and daylight left, worked out on your PC.", "Small", () => new SunWidget()),
         new WidgetInfo("air", "Air & Pollen", "", "Air quality and today's pollen for your location.", "Small", () => new AirQualityWidget()),
         new WidgetInfo("deals", "Flight Deals", "", "The best current deals from your Dealer module.", "Tall", () => new DealsWidget()),
+        new WidgetInfo("security", "Security", "", "Your PC's security at a glance, from the Guardian module.", "Small", () => new SecurityWidget()),
         new WidgetInfo("modules", "Module Status", "", "Your hub modules: running or not, with start and stop.", "Small", () => new ModuleStatusWidget()),
         new WidgetInfo("ports", "Docker & Ports", "", "Running containers and the ports programs are listening on.", "Tall", () => new PortsWidget()),
         new WidgetInfo("lights", "Smart Lights", "", "Calex / Smart Life bulbs on your Wi-Fi: on, off, brightness and colour.", "Tall", () => new LightsWidget()),

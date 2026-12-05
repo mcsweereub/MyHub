@@ -196,6 +196,173 @@ public class DealsWidget : WidgetBase
     }
 }
 
+/// <summary>Security at a glance from the Guardian module: overall state and the things that need attention.</summary>
+public class SecurityWidget : WidgetBase
+{
+    const string ModuleId = "guardian";
+    readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(5) };
+    ModuleHost? _host;
+    string? _json, _error;
+    DateTime _at;
+
+    public override void Initialize()
+    {
+        _json = ReadCache();
+        if (CachePath("data.json") is { } p && System.IO.File.Exists(p)) _at = System.IO.File.GetLastWriteTime(p);
+        ModuleManager.ModulesChanged += Hook;
+        Hook();
+        _timer.Tick += (_, _) => _ = RefreshAsync();
+        _timer.Start();
+    }
+
+    void Hook()
+    {
+        var h = ModuleManager.Find(ModuleId);
+        if (h == _host) { Render(); return; }
+        if (_host != null) _host.StateChanged -= OnState;
+        _host = h;
+        if (_host != null) _host.StateChanged += OnState;
+        Render();
+        _ = RefreshAsync();
+    }
+
+    void OnState() => Dispatcher.BeginInvoke(() =>
+    {
+        Render();
+        if (_host?.State == ModuleState.Running) _ = RefreshAsync();
+    });
+
+    async Task RefreshAsync()
+    {
+        if (_host?.State != ModuleState.Running) return;
+        try
+        {
+            _json = await ModuleApi.GetAsync(_host, "/api/status");
+            _at = DateTime.Now;
+            _error = null;
+            WriteCache(_json);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            _error = "Couldn't reach Guardian.";
+        }
+        Render();
+    }
+
+    record Line(string Level, string Text);
+
+    (string Level, List<Line> Lines) Parse()
+    {
+        var lines = new List<Line>();
+        string level = "unknown";
+        if (_json == null) return (level, lines);
+        try
+        {
+            using var doc = JsonDocument.Parse(_json);
+            var r = doc.RootElement;
+            level = r.GetProperty("summary").GetProperty("level").GetString() ?? "unknown";
+            static int I(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
+            var files = r.GetProperty("files");
+            if (I(files, "danger") > 0) lines.Add(new("bad", $"{I(files, "danger")} dangerous download(s)"));
+            if (I(files, "caution") > 0) lines.Add(new("warn", $"{I(files, "caution")} download(s) to check"));
+            if (I(r.GetProperty("startup"), "new") is var n and > 0) lines.Add(new("warn", $"{n} new startup item(s)"));
+            var code = r.GetProperty("code");
+            if (I(code, "high") > 0) lines.Add(new("warn", $"{I(code, "high")} high-risk code finding(s)"));
+            if (r.TryGetProperty("security", out var sec) && sec.ValueKind == JsonValueKind.Object)
+                foreach (var i in sec.GetProperty("items").EnumerateArray())
+                {
+                    var l = i.GetProperty("level").GetString();
+                    if (l is "bad" or "warn") lines.Add(new(l, $"{i.GetProperty("title").GetString()}: {i.GetProperty("detail").GetString()}"));
+                }
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { }
+        lines.Sort((a, b) => (a.Level == "bad" ? 0 : 1).CompareTo(b.Level == "bad" ? 0 : 1));
+        return (level, lines);
+    }
+
+    void Render()
+    {
+        if (_host == null)
+        {
+            Content = WidgetKit.Message("Add the Guardian module to see your PC's security here.", "Add module…", () => ModuleManager.AddInteractive(Owner));
+            return;
+        }
+        var (level, lines) = Parse();
+        var root = new DockPanel();
+        string state = _host.State switch
+        {
+            ModuleState.Running => _error ?? (_at == default ? "Loading…" : $"Guardian · {_at:HH:mm}"),
+            ModuleState.Starting => "Starting Guardian…",
+            _ => "Guardian is stopped" + (_json != null ? $" · last checked {_at:ddd HH:mm}" : ""),
+        };
+        var footer = WidgetKit.Footer(state);
+        root.Children.Add(footer);
+
+        if (_json == null)
+        {
+            root.Children.Add(_host.State == ModuleState.Running
+                ? WidgetKit.Message("Checking…")
+                : WidgetKit.Message("Start Guardian to check your PC's security.", "Start Guardian", Start));
+            Content = root;
+            return;
+        }
+
+        var (brush, headline) = level switch
+        {
+            "bad" => (WidgetKit.Down, "Needs attention"),
+            "warn" => (WidgetKit.Amber, "A few things to look at"),
+            "ok" => (WidgetKit.Up, "All looks good"),
+            _ => (WidgetKit.Grey, "Checking…"),
+        };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Open Guardian" };
+        var dot = WidgetKit.Dot(brush, 11);
+        dot.Margin = new Thickness(0, 0, 8, 0);
+        head.Children.Add(dot);
+        head.Children.Add(Ui.Text(headline, 15, weight: FontWeights.SemiBold));
+        head.MouseLeftButtonUp += (_, _) => (Owner as MainWindow)?.Navigate("module:" + ModuleId);
+        DockPanel.SetDock(head, Dock.Top);
+        root.Children.Add(head);
+
+        var rows = new FillRowsPanel { MinRowHeight = 22, MaxRowHeight = 30 };
+        foreach (var l in lines)
+        {
+            var row = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = l.Text };
+            var d = WidgetKit.Dot(l.Level == "bad" ? WidgetKit.Down : WidgetKit.Amber, 7);
+            d.Margin = new Thickness(2, 0, 8, 0);
+            row.Children.Add(d);
+            var t = Ui.Text(l.Text, 12, "SubTextBrush");
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(t);
+            row.MouseLeftButtonUp += (_, _) => (Owner as MainWindow)?.Navigate("module:" + ModuleId);
+            rows.Children.Add(row);
+        }
+        rows.HiddenCountChanged += n => footer.Text = state + (n > 0 ? $" · +{n} more" : "");
+        root.Children.Add(rows);
+        Content = root;
+    }
+
+    async void Start()
+    {
+        if (_host != null) await ModuleManager.StartAsync(_host, Owner);
+    }
+
+    public override void OnSizeChanged() => Render();
+
+    public override IEnumerable<FrameworkElement> GetMenuItems()
+    {
+        yield return Ui.Item("Refresh now", () => _ = RefreshAsync());
+        yield return Ui.Item("Open Guardian", () => (Owner as MainWindow)?.Navigate("module:" + ModuleId));
+    }
+
+    public override void Dispose()
+    {
+        _timer.Stop();
+        ModuleManager.ModulesChanged -= Hook;
+        if (_host != null) _host.StateChanged -= OnState;
+    }
+}
+
 /// <summary>Every hub module at a glance: running or not, its port, and a start/stop button.</summary>
 public class ModuleStatusWidget : WidgetBase
 {
