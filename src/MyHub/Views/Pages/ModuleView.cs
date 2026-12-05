@@ -116,7 +116,9 @@ public sealed class ModuleView : UserControl
         {
             case ModuleState.Starting:
                 _status.Text = "Starting…";
-                ShowOverlay($"Starting {name}…", "Waiting for its backend to answer. The first start can take a little while.");
+                ShowOverlay($"Starting {name}…", _host.Message.StartsWith("Waiting")
+                    ? _host.Message
+                    : "Waiting for its backend to answer. The first start can take a little while.");
                 break;
             case ModuleState.Running:
                 _status.Text = $"Running on port {_host.Port}";

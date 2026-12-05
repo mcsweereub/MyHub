@@ -62,7 +62,10 @@ public sealed class ModuleHost
     {
         if (State is ModuleState.Starting or ModuleState.Running) return;
         int gen = ++_generation;
+        var clock = Stopwatch.StartNew();
         SetState(ModuleState.Starting, "Starting…");
+        OpenLog();
+        string step = "reading the manifest";
         try
         {
             var m = ModuleManifest.Load(Entry.Folder);
@@ -72,6 +75,8 @@ public sealed class ModuleHost
             {
                 if (!approve(m))
                 {
+                    Hub("Not started: the manifest changed and the new version wasn't approved.");
+                    CloseLog();
                     SetState(ModuleState.Failed, "Not started: its manifest changed and you didn't approve the new version.");
                     return;
                 }
@@ -81,12 +86,19 @@ public sealed class ModuleHost
             Entry.Icon = m.Icon;
             Manifest = m;
 
+            step = "choosing a port";
             Port = PickPort(Entry.Port);
-            if (Entry.Port != Port) Entry.Port = Port;
+            if (Entry.Port != Port)
+            {
+                Hub(Entry.Port is { } old ? $"Port {old} wasn't free, so using {Port}." : $"Using port {Port}.");
+                Entry.Port = Port;
+            }
             ConfigService.Save();
             Token = NewToken();
 
-            var psi = new ProcessStartInfo(ResolveExecutable(m))
+            step = "finding the backend program";
+            var exe = ResolveExecutable(m);
+            var psi = new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -106,32 +118,64 @@ public sealed class ModuleHost
             if (StartedModel != null) psi.Environment[Claude.ClaudeModels.EnvVar] = StartedModel;
             psi.Environment.TryAdd("PYTHONUNBUFFERED", "1");
 
-            OpenLog(m);
+            // Never the values: the environment holds the session token.
+            Hub($"Program: {exe}");
+            Hub($"Command: {m.CommandDisplay}");
+            Hub($"Folder:  {m.ProjectFolder}");
+            Hub($"Port {Port}, health check {m.HealthPath}, waiting up to {m.StartupTimeoutSeconds} s");
+            Hub($"Environment set: {string.Join(", ", m.Env.Keys.Concat(StartedModel != null ? [Claude.ClaudeModels.EnvVar] : []))}");
+
+            step = "starting the backend program";
             var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
             proc.OutputDataReceived += (_, e) => WriteLog(e.Data);
-            proc.ErrorDataReceived += (_, e) => WriteLog(e.Data);
+            proc.ErrorDataReceived += (_, e) => WriteLog(e.Data, "err");
             proc.Exited += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => OnExited(proc, gen));
-            proc.Start();
-            JobObject.Add(proc);
+            Hub($"Memory: {MemoryText()}");
+            // Off the UI thread: when the PC is short of memory or a virus scanner checks the
+            // program, starting it can take minutes, and MyHub must not freeze meanwhile.
+            var launch = Stopwatch.StartNew();
+            try
+            {
+                await Task.Run(() =>
+                {
+                    proc.Start();
+                    JobObject.Add(proc);
+                });
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                throw new InvalidOperationException($"Windows couldn't start {exe}: {ex.Message}", ex);
+            }
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
+            if (gen != _generation) { try { proc.Kill(entireProcessTree: true); } catch { } proc.Dispose(); return; }
             _proc = proc;
+            Hub($"Started process {proc.Id}: Windows took {launch.Elapsed.TotalSeconds:0.0} s to launch it" +
+                (launch.Elapsed.TotalSeconds >= 10 ? " (very slow: the PC is probably short of memory, or a virus scanner held it up)" : "") +
+                "; waiting for it to answer.");
 
-            await WaitUntilHealthy(m, proc, gen);
+            step = "waiting for the backend to answer";
+            await WaitUntilHealthy(m, proc, gen, clock);
             if (gen != _generation) return; // stopped while starting
+            Hub($"Ready after {clock.Elapsed.TotalSeconds:0.0} s.");
             SetState(ModuleState.Running, "");
         }
         catch (Exception ex)
         {
             if (gen != _generation) return;
+            Hub($"START FAILED while {step}, after {clock.Elapsed.TotalSeconds:0.0} s: {ex.GetType().Name}: {ex.Message}");
+            Hub($"Memory now: {MemoryText()}");
+            if (ex is not (InvalidDataException or FileNotFoundException or TimeoutException or InvalidOperationException))
+                Hub(ex.ToString());
             KillProcess();
-            SetState(ModuleState.Failed, ex.Message);
+            SetState(ModuleState.Failed, ex.Message + "\n\nOpen the log for the full details.");
         }
     }
 
     public void Stop()
     {
         _generation++;
+        if (_proc != null) Hub("Stopped from MyHub.");
         KillProcess();
         Token = "";
         SetState(ModuleState.Stopped, "");
@@ -147,47 +191,148 @@ public sealed class ModuleHost
     {
         if (proc != _proc || gen != _generation) return;
         int code = SafeExitCode(proc);
-        CloseLog();
         if (State == ModuleState.Running)
-            SetState(ModuleState.Failed, $"The backend stopped unexpectedly (exit code {code}).{TailText()}");
+        {
+            Hub($"The backend exited by itself with code {code}{ExitCodeMeaning(code)}.");
+            CloseLog();
+            SetState(ModuleState.Failed, $"The backend stopped unexpectedly (exit code {code}{ExitCodeMeaning(code)}).{TailText()}\n\nOpen the log for the full details.");
+        }
+        else CloseLog();
     }
 
-    async Task WaitUntilHealthy(ModuleManifest m, Process proc, int gen)
+    async Task WaitUntilHealthy(ModuleManifest m, Process proc, int gen, Stopwatch clock)
     {
         using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
         {
             Timeout = TimeSpan.FromSeconds(3),
             MaxResponseContentBufferSize = 64 * 1024,
         };
-        var deadline = DateTime.UtcNow.AddSeconds(m.StartupTimeoutSeconds);
-        while (DateTime.UtcNow < deadline)
+        var limit = TimeSpan.FromSeconds(m.StartupTimeoutSeconds);
+        var waitStart = clock.Elapsed;
+        string last = "", lastLogged = "";
+        var nextReport = TimeSpan.FromSeconds(10);
+        while (clock.Elapsed - waitStart < limit)
         {
             if (gen != _generation) return;
             if (proc.HasExited)
-                throw new InvalidOperationException($"The backend exited during startup (exit code {SafeExitCode(proc)}).{TailText()}");
+            {
+                int code = SafeExitCode(proc);
+                throw new InvalidOperationException(
+                    $"The backend exited during startup (exit code {code}{ExitCodeMeaning(code)}) after {clock.Elapsed.TotalSeconds:0} s." +
+                    (OutputLines == 0 ? " It printed nothing first." : "") + TailText());
+            }
             try
             {
                 using var resp = await http.GetAsync(Origin + m.HealthPath);
-                if (resp.IsSuccessStatusCode)
+                var body = await resp.Content.ReadAsStringAsync();
+                if (!resp.IsSuccessStatusCode) last = $"{m.HealthPath} answered HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}";
+                else
                 {
-                    using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                    using var doc = JsonDocument.Parse(body);
                     var root = doc.RootElement;
-                    if (root.TryGetProperty("status", out var s) && s.GetString() == "ok")
+                    var status = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("status", out var s) ? s.ToString() : null;
+                    if (status == "ok")
                     {
                         // Make sure it's our backend answering, not some other program on the port.
                         if (root.TryGetProperty("app", out var app) && app.GetString() != m.Id)
-                            throw new InvalidOperationException($"Another program (\"{app.GetString()}\") answered on port {Port}.");
+                            throw new InvalidOperationException($"Another program (\"{app.GetString()}\") answered on port {Port}.{PortOwner(proc)}");
                         return;
                     }
+                    last = $"{m.HealthPath} answered, but status was {(status == null ? "missing" : $"\"{Short(status)}\"")} instead of \"ok\"";
                 }
             }
-            catch (HttpRequestException) { }
-            catch (TaskCanceledException) { }
-            catch (JsonException) { }
+            catch (HttpRequestException ex) when (ex.InnerException is SocketException se)
+            {
+                last = se.SocketErrorCode == SocketError.ConnectionRefused
+                    ? $"nothing is accepting connections on port {Port} yet"
+                    : $"connection failed ({se.SocketErrorCode})";
+            }
+            catch (HttpRequestException ex) { last = $"request failed: {ex.Message}"; }
+            catch (TaskCanceledException) { last = $"{m.HealthPath} didn't answer within 3 s"; }
+            catch (JsonException) { last = $"{m.HealthPath} answered with something that isn't JSON"; }
+
+            if (last != lastLogged) { Hub($"Health check: {last}."); lastLogged = last; }
+            var waited = clock.Elapsed - waitStart;
+            if (waited >= nextReport)
+            {
+                Hub($"Still waiting after {waited.TotalSeconds:0} s: process {proc.Id} is running, {OutputLines} lines of output so far.");
+                nextReport += TimeSpan.FromSeconds(10);
+            }
+            var progress = $"Waiting for the backend to answer ({waited.TotalSeconds:0} of {m.StartupTimeoutSeconds} s).\nLast check: {last}.";
+            if (progress != Message) SetState(ModuleState.Starting, progress);
             await Task.Delay(400);
         }
-        throw new TimeoutException($"The backend didn't become ready within {m.StartupTimeoutSeconds} seconds.{TailText()}");
+        throw new TimeoutException(
+            $"The backend didn't become ready within {m.StartupTimeoutSeconds} seconds.\nLast check: {last}.{PortOwner(proc)}" +
+            (OutputLines == 0 ? "\nIt printed nothing, so it may be stuck before its own code runs (for example installing packages)." : "") +
+            LowMemoryHint() + TailText());
     }
+
+    /// <summary>Who is listening on the module's port, to tell "never opened it" from "someone else has it".</summary>
+    string PortOwner(Process proc)
+    {
+        try
+        {
+            var pids = Widgets.TcpTable.Listeners().Where(l => l.Port == Port).Select(l => l.Pid).Distinct().ToList();
+            if (pids.Count == 0) return $"\nNothing is listening on port {Port}: the backend never opened it.";
+            var ours = ProcessTree(proc.Id);
+            if (pids.Any(ours.Contains)) return $"\nThe backend is listening on port {Port} but its health check isn't answering \"ok\".";
+            var names = pids.Select(p => { try { using var o = Process.GetProcessById(p); return $"{o.ProcessName} (PID {p})"; } catch { return $"PID {p}"; } });
+            return $"\nPort {Port} is held by another program: {string.Join(", ", names)}. Close it, or remove and re-add the module to get a new port.";
+        }
+        catch { return ""; }
+    }
+
+    /// <summary>The process and its descendants (uv starts python, which may start workers).</summary>
+    static HashSet<int> ProcessTree(int root)
+    {
+        var tree = new HashSet<int> { root };
+        try
+        {
+            var parents = Native.ParentProcessIds();
+            bool grew = true;
+            while (grew)
+            {
+                grew = false;
+                foreach (var (pid, parent) in parents)
+                    if (tree.Contains(parent) && tree.Add(pid)) grew = true;
+            }
+        }
+        catch { }
+        return tree;
+    }
+
+    static string ExitCodeMeaning(int code) => code switch
+    {
+        -1073741515 => ", a required DLL is missing",
+        -1073741819 => ", it crashed (access violation)",
+        -1073741510 => ", it was interrupted (Ctrl+C)",
+        -1073740791 => ", it crashed (stack buffer overrun)",
+        -1073741571 => ", it crashed (stack overflow)",
+        -1 => "",
+        1 => ", usually an error printed above",
+        2 => ", usually a bad command or missing file",
+        _ => "",
+    };
+
+    const ulong LowMemoryMb = 1536;
+
+    static (ulong FreeMb, ulong TotalMb, uint Load)? Memory()
+    {
+        var m = new Native.MEMORYSTATUSEX { dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MEMORYSTATUSEX>() };
+        return Native.GlobalMemoryStatusEx(ref m) ? (m.ullAvailPhys >> 20, m.ullTotalPhys >> 20, m.dwMemoryLoad) : null;
+    }
+
+    static string MemoryText() => Memory() is { } m
+        ? $"{m.FreeMb:N0} MB free of {m.TotalMb:N0} MB ({m.Load}% used)" +
+          (m.FreeMb < LowMemoryMb ? " - low: programs start slowly when Windows is short of memory" : "")
+        : "unknown";
+
+    static string LowMemoryHint() => Memory() is { } m && m.FreeMb < LowMemoryMb
+        ? $"\nYour PC is low on memory ({m.FreeMb:N0} MB free), which makes programs start slowly. Closing some apps should help."
+        : "";
+
+    static string Short(string s) => s.Length > 60 ? s[..60] + "…" : s;
 
     string Fill(string s, bool allowToken = false)
     {
@@ -277,30 +422,47 @@ public sealed class ModuleHost
 
     // ---------- log ----------
 
-    void OpenLog(ModuleManifest m)
+    /// <summary>Lines the backend has printed since this start.</summary>
+    int OutputLines { get { lock (_logLock) return _outputLines; } }
+    int _outputLines;
+
+    void OpenLog()
     {
         lock (_logLock)
         {
             _tail.Clear();
+            _outputLines = 0;
+            try { _log?.Dispose(); } catch { }
             try
             {
                 Directory.CreateDirectory(ModuleManager.LogDir);
                 if (File.Exists(LogPath) && new FileInfo(LogPath).Length > MaxLogBytes) File.Delete(LogPath);
                 _log = new StreamWriter(new FileStream(LogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
-                _log.WriteLine($"==== {DateTime.Now:u} starting {m.Name}: {m.CommandDisplay} (port {Port}, folder {m.ProjectFolder})");
+                _log.WriteLine();
+                _log.WriteLine($"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} starting {Entry.Name} ({Entry.Id}) from {Entry.Folder}");
             }
             catch { _log = null; }
         }
     }
 
-    void WriteLog(string? line)
+    /// <summary>A line from MyHub itself (not the backend), so the log explains what the hub saw.</summary>
+    void Hub(string text)
+    {
+        lock (_logLock)
+        {
+            try { _log?.WriteLine($"{DateTime.Now:HH:mm:ss.fff} [hub] {text}"); } catch { }
+        }
+    }
+
+    void WriteLog(string? line, string stream = "out")
     {
         if (line == null) return;
         lock (_logLock)
         {
+            _outputLines++;
             _tail.Enqueue(line);
             while (_tail.Count > TailLines) _tail.Dequeue();
-            try { _log?.WriteLine(line); } catch { }
+            try { _log?.WriteLine($"{DateTime.Now:HH:mm:ss.fff} [{stream}] {line}"); } catch { }
         }
     }
 

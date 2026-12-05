@@ -35,7 +35,8 @@ public sealed partial class ModuleManifest
     public IReadOnlyList<string> Command { get; private init; } = Array.Empty<string>();
     public IReadOnlyDictionary<string, string> Env { get; private init; } = new Dictionary<string, string>();
     public string HealthPath { get; private init; } = "/health";
-    public int StartupTimeoutSeconds { get; private init; } = 30;
+    public const int MinStartupSeconds = 60;
+    public int StartupTimeoutSeconds { get; private init; } = MinStartupSeconds;
     public string UiPath { get; private init; } = "/";
     public string Hash { get; private init; } = "";
 
@@ -107,8 +108,9 @@ public sealed partial class ModuleManifest
         if (!HealthRegex().IsMatch(health) || health.Contains("//") || health.Contains(".."))
             throw new InvalidDataException("backend.health must be a simple path like /health.");
 
-        int timeout = backend.TryGetProperty("startupTimeoutSeconds", out var t) && t.TryGetInt32(out var tv) ? tv : 30;
-        timeout = Math.Clamp(timeout, 5, 180);
+        // Every module gets at least a minute: first starts (package installs, cold caches) can be slow.
+        int timeout = backend.TryGetProperty("startupTimeoutSeconds", out var t) && t.TryGetInt32(out var tv) ? tv : MinStartupSeconds;
+        timeout = Math.Clamp(timeout, MinStartupSeconds, 180);
 
         // Only the iframe (web page) UI can be shown in a desktop app; ES modules need a web hub.
         var ui = Obj(root, "ui");
